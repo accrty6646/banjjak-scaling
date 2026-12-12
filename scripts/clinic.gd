@@ -9,6 +9,8 @@ const COL_TEXT := Color("f4f6fb")
 const COL_SUB := Color("c9d3e6")
 const COL_MINT := Color("a9dcc9")
 const COL_YELLOW := Color("f2d16b")
+## 업그레이드 갈래 색: 손 도구 / 동물보건사 / 병원 운영
+const GROUP_COLORS := {"tool": Color("a9dcc9"), "staff": Color("7cc4f0"), "clinic": Color("f2d16b")}
 
 var game: ClinicScaling
 var settling := false
@@ -123,6 +125,20 @@ func _upgrade_row(id: String) -> HBoxContainer:
 	var u := GameState.get_upgrade(id)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
+	# 아이콘 그림(assets/ui/upgrade_<id>.png)이 생기면 그걸, 없으면 갈래 색 막대
+	var icon_path := "res://assets/ui/upgrade_%s.png" % id
+	if ResourceLoader.exists(icon_path):
+		var icon := TextureRect.new()
+		icon.texture = load(icon_path)
+		icon.custom_minimum_size = Vector2(16, 16)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		row.add_child(icon)
+	else:
+		var bar := ColorRect.new()
+		bar.color = GROUP_COLORS.get(String(u.get("group", "tool")), COL_MINT)
+		bar.custom_minimum_size = Vector2(3, 14)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(bar)
 	var name_label := _label("%s %s" % [tr(u.name_key), tr("UPG_LEVEL") % GameState.level(id)], 11, COL_TEXT)
 	name_label.custom_minimum_size = Vector2(130, 0)
 	row.add_child(name_label)
@@ -136,6 +152,14 @@ func _upgrade_row(id: String) -> HBoxContainer:
 	var buy := _button(buy_text, 11)
 	buy.custom_minimum_size = Vector2(80, 0)
 	buy.disabled = not GameState.can_buy(id)
+	if GameState.can_buy(id):
+		# 살 수 있으면 노란 버튼으로 눈에 띄게
+		var ready := (buy.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
+		ready.bg_color = COL_YELLOW
+		buy.add_theme_stylebox_override("normal", ready)
+		buy.add_theme_color_override("font_color", COL_NAVY)
+	else:
+		buy.add_theme_color_override("font_disabled_color", Color(COL_SUB, 0.5))
 	buy.pressed.connect(func():
 		if GameState.buy(id):
 			Sfx.play("menu_select")

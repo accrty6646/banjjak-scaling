@@ -14,7 +14,8 @@
       "desc_key": "UPG_SCALER_DESC",
       "base_cost": 10,
       "growth": 1.15,
-      "effect": 0.2
+      "effect": 0.2,
+      "group": "tool"
     },
     {
       "id": "tip",
@@ -22,7 +23,8 @@
       "desc_key": "UPG_TIP_DESC",
       "base_cost": 50,
       "growth": 1.2,
-      "effect": 0.02
+      "effect": 0.02,
+      "group": "tool"
     },
     {
       "id": "tool",
@@ -31,7 +33,8 @@
       "base_cost": 1000,
       "growth": 25,
       "effect": 2,
-      "max_level": 3
+      "max_level": 3,
+      "group": "tool"
     },
     {
       "id": "helper",
@@ -39,7 +42,8 @@
       "desc_key": "UPG_HELPER_DESC",
       "base_cost": 100,
       "growth": 1.15,
-      "effect": 1
+      "effect": 1,
+      "group": "staff"
     },
     {
       "id": "training",
@@ -47,7 +51,8 @@
       "desc_key": "UPG_TRAINING_DESC",
       "base_cost": 500,
       "growth": 2.5,
-      "effect": 0.25
+      "effect": 0.25,
+      "group": "staff"
     },
     {
       "id": "hours",
@@ -56,7 +61,8 @@
       "base_cost": 20,
       "growth": 1.35,
       "effect": 10,
-      "max_level": 15
+      "max_level": 15,
+      "group": "clinic"
     },
     {
       "id": "waiting",
@@ -65,7 +71,8 @@
       "base_cost": 200,
       "growth": 1.3,
       "effect": 0.1,
-      "max_level": 10
+      "max_level": 10,
+      "group": "clinic"
     },
     {
       "id": "insurance",
@@ -74,7 +81,8 @@
       "base_cost": 300,
       "growth": 1.4,
       "effect": 0.05,
-      "max_level": 20
+      "max_level": 20,
+      "group": "clinic"
     }
   ],
   "base_scrape_mult": 2.0,
