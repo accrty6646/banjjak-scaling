@@ -21,12 +21,13 @@ const WALK_SPEED := 70.0
 const WALK_FRAMES := 8
 ## 도구 교체 단계별 그림과 끝(치석에 닿는 점) 위치: 수동 → 소닉 → 초음파 → 레이저
 ##   manual     전원도 물도 없음. 앞뒤로 긁는 손동작, 긁는 소리
-##   sonic      느리고 크게 원을 그리며 떨림, 낮은 진동음, 물 조금
-##   ultrasonic 빠르고 잘게 떨림, 본편 진동음, 물 많이 (본편과 같음)
+##   sonic      압축 공기식: 느리고 둥글게(타원) 떨림, 낮게 웅웅거리는 소리, 물 조금, 뒤쪽에서 공기 새는 김
+##   ultrasonic 전기식: 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링 + 화면 흔들림, 물 많이
 ##   laser      떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
 const TOOLS := ["manual", "sonic", "ultrasonic", "laser"]
 const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 9), "ultrasonic": Vector2(0, 13), "laser": Vector2(0, 7)}
-const TOOL_PITCH := {"sonic": 0.62, "ultrasonic": 1.0, "laser": 1.7}
+const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.05, "laser": 1.7}
+const TOOL_WATER := {"sonic": 0.5, "ultrasonic": 1.4}
 const COL_LASER := Color("ff6fa8")
 
 var day_length := 180.0
@@ -48,6 +49,10 @@ var _coin_sfx_t := 0.0
 var _hint_alpha := 0.0
 var _hint_done := false
 var _scrape_sfx_t := 0.0
+var _hit_t := 0.0                      # 초음파 타격 간격
+var _kick := 0.0                       # 초음파 반동 (1 → 0)
+var _puffs: Array = []                 # 소닉 공기 김 {pos, age}
+var _puff_t := 0.0
 var time_frozen := false              # 치트: 하루 시간 멈춤
 var _coin_acc := 0.0
 var _patient_coins := 0.0              # 지금 환자에게 번 코인 (의료 보험 계산용)
@@ -426,7 +431,46 @@ func _update_tool_sound(delta: float) -> void:
 				_spawn_bit(_tip, randi_range(0, 2))
 			_scrape_sfx_t = 0.8 / MANUAL_STROKES
 	elif _buzz.playing:
-		_buzz.pitch_scale = float(TOOL_PITCH.get(tool, 1.0)) * (1.12 if _on_tartar else 1.0)
+		var pitch := float(TOOL_PITCH.get(tool, 1.0)) * (1.12 if _on_tartar else 1.0)
+		if tool == "sonic":
+			pitch *= 1.0 + 0.06 * sin(_anim * 9.0)       # 웅웅 (느리게 출렁)
+		elif tool == "ultrasonic" and _on_tartar:
+			pitch *= 1.12
+		_buzz.pitch_scale = pitch
+	_update_tool_fx(delta, tool)
+
+
+## 도구별 손맛 효과
+func _update_tool_fx(delta: float, tool: String) -> void:
+	_kick = maxf(0.0, _kick - delta * 9.0)
+	_hit_t -= delta
+	_puff_t -= delta
+	for pf in _puffs:
+		pf.age += delta
+		pf.pos += Vector2(randf_range(-6, 6), -14.0) * delta
+	_puffs = _puffs.filter(func(pf): return float(pf.age) < 0.5)
+	if not _vibrating or not _running:
+		return
+	var axis := Vector2.RIGHT.rotated(SCALER_ANGLE)
+	match tool:
+		"sonic":
+			# 뒤쪽(손잡이 끝)에서 공기가 새는 김, 치석은 가끔 조금씩 떨어짐
+			if _puff_t <= 0.0:
+				_puffs.append({"pos": _tip + axis * 74.0 + Vector2(randf_range(-2, 2), -2), "age": 0.0})
+				_puff_t = 0.18
+			if _on_tartar and _hit_t <= 0.0:
+				_spawn_bit(_tip, 0)
+				_hit_t = 0.3
+		"ultrasonic":
+			# 치석에 닿아 있으면 탁탁 끊어 치는 반동, 링, 부스러기, 살짝 화면 흔들림
+			if _on_tartar and _hit_t <= 0.0:
+				_kick = 1.0
+				_shake = maxf(_shake, 1.4)
+				_add_fx("ring_mint", 8, _tip, 0.22, 0.45)
+				_spawn_bit(_tip, randi_range(0, 2))
+				if randf() < 0.5:
+					_spawn_bit(_tip, randi_range(0, 2))
+				_hit_t = 0.09
 
 
 ## 물: 수동과 레이저는 물이 없음 (레이저는 대신 분홍 불티), 소닉은 물이 적음
@@ -443,10 +487,8 @@ func _emit_water(delta: float, on_tooth: bool) -> void:
 				if on_tooth:
 					_drops.append({"pos": _tip, "vel": Vector2.from_angle(randf() * TAU) * randf_range(30.0, 70.0),
 							"age": 0.0, "life": randf_range(0.12, 0.25), "col": COL_LASER if randf() < 0.6 else COL_YELLOW})
-		"sonic":
-			super._emit_water(delta * 0.45, on_tooth)
 		_:
-			super._emit_water(delta, on_tooth)
+			super._emit_water(delta * float(TOOL_WATER.get(current_tool(), 1.0)), on_tooth)
 
 
 ## 도구 그림 + 도구마다 다른 움직임
@@ -480,11 +522,15 @@ func _draw_scaler() -> void:
 				rot = -0.22 * pull
 				pos += axis * (pull * 4.0) + Vector2(0, -pull * 1.0)
 		"sonic":
+			# 공기로 돌아가는 링: 끝이 느리게 타원을 그림 (눈에 보이는 웅웅 떨림)
 			if _vibrating:
-				pos += Vector2(cos(_anim * 45.0), sin(_anim * 45.0)) * 1.3
+				var e := Vector2(cos(_anim * 30.0) * 1.8, sin(_anim * 30.0) * 1.0)
+				pos += e.rotated(SCALER_ANGLE)
+				rot = 0.025 * sin(_anim * 30.0)
 		"ultrasonic":
+			# 전기 진동: 앞뒤 직선으로 아주 빠르게 + 치석을 칠 때마다 손잡이 쪽으로 툭 튕겼다 돌아옴
 			if _vibrating:
-				pos += Vector2(randf_range(-0.6, 0.6), randf_range(-0.6, 0.6))
+				pos += axis * ((0.8 if int(_anim * 90.0) % 2 == 0 else -0.8) + _kick * 2.5)
 		"laser":
 			# 레이저는 치석에 대지 않음: 커서보다 손잡이 쪽으로 떨어져 있고, 쏠 때 살짝 반동
 			pos += axis * LASER_GAP
@@ -492,6 +538,9 @@ func _draw_scaler() -> void:
 				pos += axis * (0.6 + 0.6 * sin(_anim * 50.0))
 	if tool == "laser" and _vibrating:
 		_draw_laser_beam(pos, _tip)
+	for pf in _puffs:
+		var a := 1.0 - float(pf.age) / 0.5
+		_canvas.draw_circle((pf.pos as Vector2).round(), 1.5 + float(pf.age) * 4.0, Color(0.96, 0.97, 1.0, 0.45 * a))
 	_canvas.draw_set_transform(pos, SCALER_ANGLE + rot, Vector2.ONE)
 	_canvas.draw_texture(tex, -TOOL_TIPS.get(tool, Vector2.ZERO))
 	_canvas.draw_set_transform(Vector2.ZERO)
