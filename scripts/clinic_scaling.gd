@@ -27,6 +27,17 @@ var patient := "puppy"
 
 var _queue: Array[String] = []
 var _walkers: Array = []               # 치료 끝나고 걸어 나가는 동물 {sp, x, t}
+const WALLET_POS := Vector2(600, 316)  # 코인이 날아가 닿는 곳 (오른쪽 아래 "오늘 +N")
+const COIN_POP_TIME := 0.3             # 튀어 오르는 시간
+const COIN_FLY_TIME := 0.45            # 지갑까지 날아가는 시간
+const COIN_MAX := 40                   # 화면에 동시에 날 수 있는 코인 수
+
+var shown_today := 0                   # 지갑에 닿은 코인만 더한 "오늘" 숫자
+var _coin_fx: Array = []               # {pos, vel, age, value, start}
+var _today_pop := 1.0
+var _coin_sfx_t := 0.0
+var _hint_alpha := 0.0
+var _hint_done := false
 var time_frozen := false              # 치트: 하루 시간 멈춤
 var _coin_acc := 0.0
 var _patient_coins := 0.0              # 지금 환자에게 번 코인 (의료 보험 계산용)
@@ -48,6 +59,9 @@ func start_day() -> void:
 	day_length = GameState.day_length()
 	level_id = String(GameState.balance.get("level", "easy"))
 	today_earned = 0
+	shown_today = 0
+	_coin_fx.clear()
+	_hint_done = GameState.day > 1
 	patients_today = 0
 	_coin_acc = 0.0
 	_walkers.clear()
@@ -102,7 +116,7 @@ func _mistake(_penalty: int) -> void:
 func _scrape(lp: Vector2, delta: float) -> void:
 	var before := _removed_work
 	super._scrape(lp, delta * GameState.scrape_mult())
-	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)))
+	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)), _screen(lp, _side))
 
 
 func _blob_cleared(blob: int) -> void:
@@ -113,7 +127,7 @@ func _blob_cleared(blob: int) -> void:
 	if randf() < GameState.crit_chance():
 		bonus *= float(GameState.balance.get("crit_multiplier", 2))
 		_popup(pos + Vector2(0, -30), "", "×2!", COL_YELLOW)
-	_add_coins(bonus)
+	_add_coins(bonus, pos)
 
 
 ## 점수제 제거(A안): 판정 글자(PERFECT/GREAT/GOOD)와 점수 "+N" 팝업은 띄우지 않음
@@ -127,7 +141,8 @@ func removal_points() -> int:
 	return 0
 
 
-func _add_coins(amount: float) -> void:
+## from: 코인이 튀어나올 화면 위치. 없으면 지갑 숫자에 바로 더함
+func _add_coins(amount: float, from := Vector2.INF) -> void:
 	_patient_coins += amount
 	_coin_acc += amount
 	if _coin_acc >= 1.0:
@@ -135,6 +150,46 @@ func _add_coins(amount: float) -> void:
 		_coin_acc -= whole
 		today_earned += whole
 		coins_earned.emit(whole)
+		if from == Vector2.INF:
+			shown_today += whole
+		else:
+			_spawn_coins(whole, from)
+
+
+## 코인이 통 튀어 올랐다가 지갑으로 날아감. 큰 금액은 여러 개로 나눠 보임 (최대 5개)
+func _spawn_coins(value: int, from: Vector2) -> void:
+	if _coin_fx.size() >= COIN_MAX:
+		shown_today += value
+		return
+	var n := clampi(value, 1, 5)
+	for i in n:
+		var part := value / n + (1 if i < value % n else 0)
+		_coin_fx.append({"pos": from, "vel": Vector2(randf_range(-50, 50), randf_range(-110, -60)),
+				"age": randf_range(0.0, 0.08), "value": part, "start": from})
+
+
+func _update_coins(delta: float) -> void:
+	_today_pop += delta
+	_coin_sfx_t -= delta
+	for c in _coin_fx:
+		c.age += delta
+		if c.age < COIN_POP_TIME:
+			c.vel.y += 420.0 * delta
+			c.pos += c.vel * delta
+			c.start = c.pos
+		else:
+			var t := clampf((c.age - COIN_POP_TIME) / COIN_FLY_TIME, 0.0, 1.0)
+			c.pos = (c.start as Vector2).lerp(WALLET_POS, t * t)
+			if t >= 1.0:
+				shown_today += int(c.value)
+				c.value = 0
+				_today_pop = 0.0
+				if _coin_sfx_t <= 0.0:
+					Sfx.play("menu_move", -12.0)
+					_coin_sfx_t = 0.07
+	_coin_fx = _coin_fx.filter(func(c): return int(c.value) > 0)
+	if _coin_fx.is_empty():
+		shown_today = today_earned
 
 
 ## 환자 끝(두 면 모두 깨끗) 또는 하루 끝(시간 0)
@@ -148,11 +203,11 @@ func _end_round() -> void:
 		return
 	_running = false
 	patients_today += 1
-	_add_coins(float(GameState.balance.get("patient_bonus", 5)))
+	_add_coins(float(GameState.balance.get("patient_bonus", 5)), Vector2(320, 180))
 	_popup(Vector2(320, 180), "", "치료 완료!  +%d" % int(GameState.balance.get("patient_bonus", 5)), COL_MINT)
 	var insured := floorf(_patient_coins * GameState.insurance_rate())
 	if insured >= 1.0:
-		_add_coins(insured)
+		_add_coins(insured, Vector2(320, 198))
 		_popup(Vector2(320, 198), "", "보험금  +%d" % int(insured), COL_YELLOW)
 	_add_fx("sparkle", 5, Vector2(320, 170), 0.6, 2.0)
 	Sfx.play("done")
@@ -180,6 +235,8 @@ func _process(delta: float) -> void:
 		elif _next_delay < 0.0:
 			_next_patient()
 	_update_helpers(delta)
+	_update_coins(delta)
+	_update_hint(delta)
 	for w in _walkers:
 		w.t += delta
 		w.x += WALK_SPEED * delta
@@ -233,11 +290,44 @@ func _draw_hud() -> void:
 			# 옆모습은 왼쪽을 보므로 오른쪽으로 걸을 때 좌우 반전
 			_blit(key, Vector2(w.x, STRIP_Y - tex.get_height() / 2.0), Vector2(-1, 1))
 	var right := 622.0
-	_text(Vector2(right - 200, 322), tr("HUD_TODAY") % GameState.format_number(today_earned), 13, COL_YELLOW, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	var bump := int(round(3.0 * exp(-_today_pop * 10.0)))
+	_text(Vector2(right - 200, 322), tr("HUD_TODAY") % GameState.format_number(shown_today), 13 + bump, COL_YELLOW, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(Vector2(right - 200, 340), tr("HUD_WALLET") % GameState.format_number(GameState.coins), 10, COL_SUB, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	if GameState.helper_count() > 0:
 		_text(Vector2(right - 380, 340), tr("HUD_HELPERS") % GameState.helper_count(), 10, COL_MINT, 160.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		_draw_helper_tool()
+	_draw_hint()
+	for c in _coin_fx:
+		_draw_coin(c.pos)
+
+
+## 임시 코인 그림 (코인 모양은 나중에 정함): 금색 동전 + 가운데 하얀 이빨 점
+func _draw_coin(p: Vector2) -> void:
+	p = p.round()
+	_canvas.draw_circle(p, 4.5, Color("7a4a12"))
+	_canvas.draw_circle(p, 3.5, Color("f2c94c"))
+	_canvas.draw_rect(Rect2(p + Vector2(-1, -2), Vector2(2, 3)), Color("fff8e0"))
+	_canvas.draw_rect(Rect2(p + Vector2(-2, -2), Vector2(1, 1)), Color("fff8e0"))
+	_canvas.draw_rect(Rect2(p + Vector2(1, -2), Vector2(1, 1)), Color("fff8e0"))
+
+
+## 1일차 첫 환자: 조작 안내. 치석을 조금 깎으면 사라짐
+func _update_hint(delta: float) -> void:
+	if not _hint_done and _removed_work > 0.6:
+		_hint_done = true
+	var want := not _hint_done and _running and _counting <= 0.0
+	_hint_alpha = move_toward(_hint_alpha, 1.0 if want else 0.0, delta * 3.0)
+
+
+func _draw_hint() -> void:
+	if _hint_alpha <= 0.0:
+		return
+	var blink := 0.75 + 0.25 * sin(_anim * 6.0)
+	var rect := Rect2(170, 72, 300, 38)
+	_canvas.draw_rect(rect, Color(COL_NAVY, 0.85 * _hint_alpha))
+	_canvas.draw_rect(rect, Color(COL_MINT, 0.9 * _hint_alpha), false, 1.0)
+	_text(rect.position + Vector2(0, 16), tr("HINT_SCRUB"), 11, Color(COL_TEXT, _hint_alpha * blink), rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(rect.position + Vector2(0, 31), tr("HINT_FLIP"), 9, Color(COL_SUB, _hint_alpha), rect.size.x, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## 동물보건사가 깎고 있는 자리에 작은 스케일러 (반투명)

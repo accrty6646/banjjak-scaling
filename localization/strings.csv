@@ -9,6 +9,8 @@ SETTLE_EARNED,오늘 번 코인: %s,Coins earned today: %s
 SETTLE_ANIMALS,치료한 환자: %d마리,Patients treated: %d
 SETTLE_WALLET,보유 코인: %s,Coins: %s
 SETTLE_NEXT,다음 날 진료 시작,Start next day
+HINT_SCRUB,마우스 왼쪽 버튼을 누른 채 움직여 치석을 문질러요,Hold the left mouse button and move to scrub off tartar
+HINT_FLIP,Q 또는 오른쪽 클릭: 반대쪽 면,Q or right click: other side
 UPG_SCALER,스케일러 강화,Sharper scaler
 UPG_SCALER_DESC,깎는 속도 +20%,Scraping speed +20%
 UPG_TIP,꼼꼼한 마무리,Careful finish
