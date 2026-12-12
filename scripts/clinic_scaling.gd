@@ -26,7 +26,9 @@ const WALK_FRAMES := 8
 ##   laser      떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
 const TOOLS := ["manual", "sonic", "ultrasonic", "laser"]
 const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "laser": Vector2(0, 7)}
-const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.05, "laser": 1.7}
+const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "laser": 1.0}
+## 작동음: 소닉은 본편 진동음을 낮게, 초음파와 레이저는 귀가 편한 낮은 소리 (tools/make_tool_sounds.py)
+const TOOL_LOOPS := {"ultrasonic": "res://assets/audio/tool_ultra_loop.wav", "laser": "res://assets/audio/tool_laser_loop.wav"}
 const TOOL_WATER := {"sonic": 0.5, "ultrasonic": 1.4}
 const COL_LASER := Color("ff6fa8")
 
@@ -49,7 +51,12 @@ var _coin_sfx_t := 0.0
 var _hint_alpha := 0.0
 var _hint_done := false
 var _scrape_sfx_t := 0.0
-var _last_scrape := 0                  # 방금 쓴 긁는 소리 번호 (같은 소리 연속 방지)
+var _last_scrape := 0
+var _buzz_streams := {}                # 도구별 작동음
+var _buzz_tool := ""
+var _manual_t := 0.0                   # 수동: 누른 순간부터 잰 시간 (긁기 박자)
+var _was_pressing := false
+var _helper_scraping := false                  # 방금 쓴 긁는 소리 번호 (같은 소리 연속 방지)
 var _buzz_var_t := 0.0                 # 진동음 무작위 변화 간격
 var _buzz_var := 1.0                   # 지금 높낮이 배율 (목표)
 var _buzz_var_now := 1.0
@@ -76,6 +83,14 @@ func _ready() -> void:
 		_try_load("coin_%d" % (i + 1), "res://assets/ui/coin_%d.png" % (i + 1))
 	for t in TOOLS:
 		_try_load("tool_" + t, "res://assets/scaling/tool_%s.png" % t)
+	_buzz_streams["sonic"] = _buzz.stream
+	for t in TOOL_LOOPS:
+		var wav := load(TOOL_LOOPS[t]) as AudioStreamWAV
+		if wav != null:
+			wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			wav.loop_begin = 0
+			wav.loop_end = int(wav.get_length() * wav.mix_rate)
+			_buzz_streams[t] = wav
 
 
 ## 하루 시작: 첫 환자는 3-2-1 카운트다운과 함께
@@ -138,6 +153,11 @@ func _mistake(_penalty: int) -> void:
 # --- 코인 ---------------------------------------------------------------------
 
 func _scrape(lp: Vector2, delta: float) -> void:
+	# 수동: 당기는 동안(박자의 앞 70%)에만 깎임 → 손동작, 소리, 깎이는 순간이 맞음. 총 속도는 같게 1/0.7 배
+	if current_tool() == "manual" and not _helper_scraping and _vibrating:
+		if _manual_phase() >= 0.7:
+			return
+		delta /= 0.7
 	var before := _removed_work
 	super._scrape(lp, delta * GameState.scrape_mult())
 	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)), _screen(lp, _side))
@@ -279,7 +299,9 @@ func _update_helpers(delta: float) -> void:
 	if not cells.has(_auto_cell):
 		_auto_cell = cells.keys().pick_random()
 	var lp := Vector2(_auto_cell * CELL) + Vector2(1.5, 1.5)
+	_helper_scraping = true
 	_scrape(lp, delta * speed / GameState.scrape_mult())
+	_helper_scraping = false
 
 
 # --- 화면 ---------------------------------------------------------------------
@@ -434,12 +456,26 @@ func _update_tool_sound(delta: float) -> void:
 		_buzz_var_t = randf_range(0.15, 0.4)
 	_buzz_var_now = lerpf(_buzz_var_now, _buzz_var, minf(1.0, delta * 10.0))
 	_buzz.volume_db = -80.0 if tool == "manual" else -14.0 + _buzz_db
+	if tool != _buzz_tool and _buzz_streams.has(tool):
+		var was := _buzz.playing
+		_buzz.stream = _buzz_streams[tool]
+		_buzz_tool = tool
+		if was:
+			_buzz.play()
 	if tool == "manual":
 		if _buzz.playing:
 			_buzz.stop()
-		# 한 번 당길 때마다 (긁는 순간) 긁는 소리 + 치석 부스러기
-		var ph := _manual_phase()
-		if _vibrating and _on_tartar and ph < 0.15 and _scrape_sfx_t <= 0.0:
+		# 긁기 박자: 누른 순간 0 에서 시작, 한 번 당길 때(박자가 0 으로 돌아올 때)마다 소리와 부스러기
+		var pressing := _vibrating and _running
+		var before_ph := _manual_phase()
+		if pressing and not _was_pressing:
+			_manual_t = 0.0
+			before_ph = 1.0
+		if pressing:
+			_manual_t += delta
+		var stroke_start := pressing and (_manual_phase() < before_ph)
+		_was_pressing = pressing
+		if stroke_start and _tip_on_tartar():
 			var pick := randi_range(1, 5)
 			if pick >= _last_scrape:
 				pick += 1                              # 1~6 중 방금 것만 빼고 무작위
@@ -447,13 +483,10 @@ func _update_tool_sound(delta: float) -> void:
 			Sfx.play("scrape_%d" % pick, -6.0 + randf_range(-1.5, 1.0))
 			for i in 2:
 				_spawn_bit(_tip, randi_range(0, 2))
-			_scrape_sfx_t = 0.8 / MANUAL_STROKES
 	elif _buzz.playing:
-		var pitch := float(TOOL_PITCH.get(tool, 1.0)) * (1.12 if _on_tartar else 1.0)
+		var pitch := float(TOOL_PITCH.get(tool, 1.0)) * (1.04 if _on_tartar else 1.0)
 		if tool == "sonic":
 			pitch *= 1.0 + 0.06 * sin(_anim * 9.0)       # 웅웅 (느리게 출렁)
-		elif tool == "ultrasonic" and _on_tartar:
-			pitch *= 1.12
 		_buzz.pitch_scale = pitch * _buzz_var_now
 	_update_tool_fx(delta, tool)
 
@@ -484,10 +517,17 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 			if _on_tartar and _hit_t <= 0.0:
 				_kick = 1.0
 				_add_fx("ring_mint", 8, _tip, 0.22, 0.45)
+				Sfx.play("hit_ultra_%d" % randi_range(1, 3), -9.0 + randf_range(-1.5, 0.5))
 				_spawn_bit(_tip, randi_range(0, 2))
 				if randf() < 0.5:
 					_spawn_bit(_tip, randi_range(0, 2))
 				_hit_t = 0.09
+		"laser":
+			# 빔이 치석을 부술 때마다 '퐁' 하고 터짐
+			if _on_tartar and _hit_t <= 0.0:
+				Sfx.play("hit_laser_%d" % randi_range(1, 3), -10.0 + randf_range(-1.5, 0.5))
+				_add_fx("sparkle", 5, _tip, 0.2, 0.5)
+				_hit_t = 0.12
 
 
 ## 물: 수동과 레이저는 물이 없음 (레이저는 대신 분홍 불티), 소닉은 물이 적음
@@ -516,7 +556,7 @@ const LASER_GAP := 20.0
 
 
 func _manual_phase() -> float:
-	return fposmod(_anim * MANUAL_STROKES, 1.0)
+	return fposmod(_manual_t * MANUAL_STROKES, 1.0)
 
 
 func _draw_scaler() -> void:
@@ -574,3 +614,16 @@ func _draw_laser_beam(from: Vector2, to: Vector2) -> void:
 	var r := 3.0 + (1.5 * flick if _on_tartar else 0.0)
 	_canvas.draw_circle(to, r + 2.0, Color(COL_LASER, 0.3 * flick))
 	_canvas.draw_circle(to, r, Color(1, 0.85, 0.92, 0.85 * flick))
+
+
+## 지금 팁 자리에 (지금 면의) 치석이 있는지: 수동 긁기 소리를 낼지 정할 때 씀
+func _tip_on_tartar() -> bool:
+	if _on_tartar:
+		return true
+	var lp := _local(_tip)
+	var cell := Vector2i((lp / CELL).floor())
+	for dy in range(-2, 3):
+		for dx in range(-2, 3):
+			if (_cells[_side] as Dictionary).has(cell + Vector2i(dx, dy)):
+				return true
+	return false

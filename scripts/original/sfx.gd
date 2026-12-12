@@ -17,6 +17,12 @@ const SOUNDS := {
 	"scrape_4": "res://assets/audio/sfx_scrape_rec4.wav",
 	"scrape_5": "res://assets/audio/sfx_scrape_rec5.wav",
 	"scrape_6": "res://assets/audio/sfx_scrape_rec6.wav",
+	"hit_ultra_1": "res://assets/audio/hit_ultra_1.wav",    # 초음파 타격 '톡'
+	"hit_ultra_2": "res://assets/audio/hit_ultra_2.wav",
+	"hit_ultra_3": "res://assets/audio/hit_ultra_3.wav",
+	"hit_laser_1": "res://assets/audio/hit_laser_1.wav",    # 레이저 타격 '퐁'
+	"hit_laser_2": "res://assets/audio/hit_laser_2.wav",
+	"hit_laser_3": "res://assets/audio/hit_laser_3.wav",
 	"cpr_hit": "res://assets/audio/sfx_cpr_hit.wav",
 	"cpr_miss": "res://assets/audio/sfx_cpr_miss.wav",
 	"cpr_fail": "res://assets/audio/sfx_cpr_fail.wav",
