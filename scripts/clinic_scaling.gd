@@ -22,7 +22,7 @@ const WALK_FRAMES := 8
 ## 도구 교체 단계별 그림과 끝(치석에 닿는 점) 위치: 수동 → 소닉 → 초음파 → 레이저
 ##   manual     전원도 물도 없음. 앞뒤로 긁는 손동작, 긁는 소리
 ##   sonic      압축 공기식: 느리고 둥글게(타원) 떨림, 낮게 웅웅거리는 소리, 물 조금, 뒤쪽에서 공기 새는 김
-##   ultrasonic 전기식: 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링 + 화면 흔들림, 물 많이
+##   ultrasonic 전기식: 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링, 물 많이
 ##   laser      떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
 const TOOLS := ["manual", "sonic", "ultrasonic", "laser"]
 const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "laser": Vector2(0, 7)}
@@ -462,10 +462,9 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 				_spawn_bit(_tip, 0)
 				_hit_t = 0.3
 		"ultrasonic":
-			# 치석에 닿아 있으면 탁탁 끊어 치는 반동, 링, 부스러기, 살짝 화면 흔들림
+			# 치석에 닿아 있으면 탁탁 끊어 치는 반동, 링, 부스러기 (화면 흔들림은 피곤해서 뺌)
 			if _on_tartar and _hit_t <= 0.0:
 				_kick = 1.0
-				_shake = maxf(_shake, 1.4)
 				_add_fx("ring_mint", 8, _tip, 0.22, 0.45)
 				_spawn_bit(_tip, randi_range(0, 2))
 				if randf() < 0.5:
