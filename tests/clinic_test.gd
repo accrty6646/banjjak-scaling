@@ -1,0 +1,86 @@
+extends SceneTree
+## 자동 점검: 진료 → 코인 → 환자 교대 → 동물보건사 → 하루 정산 → 업그레이드 → 다음 날.
+## 실행: godot --headless --path . --script res://tests/clinic_test.gd
+
+var fails := 0
+
+
+func _check(ok: bool, msg: String) -> void:
+	if not ok:
+		printerr("FAIL " + msg)
+		fails += 1
+
+
+func _clear_patient(g) -> void:
+	g._counting = 0.0
+	for s in 2:
+		g._side = s
+		var guard := 0
+		while not g._cells[s].is_empty() and guard < 5000:
+			var c: Vector2i = g._cells[s].keys()[0]
+			g._scrape(Vector2(c * 3) + Vector2(1.5, 1.5), 0.5)
+			guard += 1
+	g._side = 1
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var gs = root.get_node("GameState")
+	gs.reset_save()
+	var main = load("res://scenes/clinic.tscn").instantiate()
+	root.add_child(main)
+	for i in 5:
+		await process_frame
+	var g = main.game
+	_check(g._running, "day not running")
+	_check(not g._cells[0].is_empty(), "no tartar")
+	var first: String = g.patient
+	# 환자 한 마리 치료
+	_clear_patient(g)
+	await process_frame
+	await process_frame
+	_check(g.patients_today == 1, "patients_today=%d" % g.patients_today)
+	_check(g.today_earned > 0, "no coins earned")
+	print("patient 1 (%s): earned %d coins" % [first, g.today_earned])
+	# 다음 환자가 올라오는지
+	await create_timer(1.6).timeout
+	_check(g._running and not g._cells[0].is_empty(), "next patient not started")
+	# 잇몸/손상 감점 없음
+	var earned: int = g.today_earned
+	g._hit_gum(Vector2(10, 10))
+	g._damage(Vector2(10, 10))
+	_check(g.today_earned == earned, "penalty changed coins")
+	# 동물보건사 자동 치료
+	gs.levels["helper"] = 4
+	var work_before: float = g._removed_work
+	await create_timer(1.0).timeout
+	_check(g._removed_work > work_before, "helper did not scrape")
+	# 스케일러 강화 배율
+	gs.levels["scaler"] = 5
+	_check(is_equal_approx(gs.scrape_mult(), 2.0), "scrape_mult=%f" % gs.scrape_mult())
+	gs.levels["scaler"] = 0
+	gs.levels["helper"] = 0
+	# 하루 끝 → 정산
+	var today: int = g.today_earned
+	g._time_left = 0.0
+	g._end_round()
+	await process_frame
+	_check(main.settling, "not settling")
+	_check(gs.coins == today, "coins after settle %d vs %d" % [gs.coins, today])
+	_check(main._layer.visible, "settlement hidden")
+	# 업그레이드 구매
+	gs.coins = 1000
+	var c0: int = gs.cost("scaler")
+	_check(gs.buy("scaler"), "buy scaler")
+	_check(gs.cost("scaler") > c0, "cost did not grow")
+	# 다음 날
+	main._on_next_day()
+	await process_frame
+	_check(gs.day == 2 and not main.settling and g._running, "next day")
+	_check(g.today_earned == 0, "today not reset")
+	gs.reset_save()
+	print("CLINIC TEST: %s (%d failures)" % ["PASS" if fails == 0 else "FAIL", fails])
+	quit(1 if fails > 0 else 0)

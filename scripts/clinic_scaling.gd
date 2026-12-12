@@ -1,0 +1,250 @@
+class_name ClinicScaling
+extends ScalingMinigame
+## 본편 스케일링 미니게임을 인크리멘탈용으로 바꾼 진료 화면.
+##   - 손맛(입 그림, 칸 치석, 진동, 물 분사, 팁 2종, 면 뒤집기)은 그대로
+##   - 제한 시간, 점수, 등급, 감점(잇몸 염증, 이빨 손상)은 없음
+##   - 위쪽 시간 막대 = 하루 남은 시간. 시간이 끝나면 day_finished
+##   - 깎은 치석 양만큼 코인, 이빨 하나 끝나면 보너스, 환자 한 마리 끝나면 보너스
+##   - 환자가 끝나면 걸어 나가고, 대기 의자의 다음 환자가 바로 올라옴
+##   - 동물보건사는 남은 치석을 자동으로 깎음 (작은 스케일러로 보임)
+## 원본은 scripts/original/scaling_minigame.gd (고치지 않고 그대로 둠).
+
+signal coins_earned(amount: int)
+signal patient_finished
+signal day_finished
+
+const SPECIES := ["puppy", "cat", "husky"]
+const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키"}
+const STRIP_Y := 346.0                 # 아래 대기실 바닥선
+const BENCH_POS := Vector2(80, 338)    # 대기 의자 가운데 아래
+const WALK_SPEED := 70.0
+const WALK_FRAMES := 8
+
+var day_length := 180.0
+var today_earned := 0
+var patients_today := 0
+var patient := "puppy"
+
+var _queue: Array[String] = []
+var _walkers: Array = []               # 치료 끝나고 걸어 나가는 동물 {sp, x, t}
+var _coin_acc := 0.0
+var _next_delay := -1.0
+var _auto_cell := Vector2i(-1, -1)
+
+
+func _ready() -> void:
+	super._ready()
+	for sp in SPECIES:
+		_tex["sit_" + sp] = load("res://assets/sprites/%s_pose_sit.png" % sp)
+		for i in WALK_FRAMES:
+			_try_load("walk_%s_%d" % [sp, i + 1], "res://assets/sprites/%s_walk_side_%d.png" % [sp, i + 1])
+	_try_load("bench", "res://assets/props/waiting_bench.png")
+
+
+## 하루 시작: 첫 환자는 3-2-1 카운트다운과 함께
+func start_day() -> void:
+	day_length = float(GameState.balance.get("day_length_sec", 180))
+	level_id = String(GameState.balance.get("level", "easy"))
+	today_earned = 0
+	patients_today = 0
+	_coin_acc = 0.0
+	_walkers.clear()
+	_queue.clear()
+	for i in 3:
+		_queue.append(SPECIES.pick_random())
+	visible = true
+	_prev_mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_time_left = day_length
+	_next_patient(true)
+
+
+func _next_patient(first := false) -> void:
+	patient = _queue.pop_front()
+	_queue.append(SPECIES.pick_random())
+	species = "cat" if patient == "cat" else "dog"
+	var keep_time := _time_left
+	_load_mouth()
+	_setup_round()
+	_time_left = keep_time
+	if not first:
+		_counting = 0.0
+	_auto_cell = Vector2i(-1, -1)
+	_next_delay = -1.0
+
+
+func _setup_round() -> void:
+	super._setup_round()
+	_level = _level.duplicate()
+	_level["time"] = day_length            # 시간 막대 = 하루 길이
+	_tooth_limit = INF                     # 이빨 손상 없음
+	_margin_limit = INF                    # 치은 경계 염증 없음
+
+
+# --- 감점 없음 ----------------------------------------------------------------
+
+func _hit_gum(_lp: Vector2) -> void:
+	pass
+
+
+func _damage(_lp: Vector2) -> void:
+	pass
+
+
+func _mistake(_penalty: int) -> void:
+	pass
+
+
+# --- 코인 ---------------------------------------------------------------------
+
+func _scrape(lp: Vector2, delta: float) -> void:
+	var before := _removed_work
+	super._scrape(lp, delta * GameState.scrape_mult())
+	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)))
+
+
+func _blob_cleared(blob: int) -> void:
+	super._blob_cleared(blob)
+	var bonus := float(GameState.balance.get("tooth_bonus", 2))
+	var info: Dictionary = _blob_info[_side][blob]
+	var pos := _screen(_tooth_centers.get(int(info["tooth"]), info["pos"]), _side)
+	if randf() < GameState.crit_chance():
+		bonus *= float(GameState.balance.get("crit_multiplier", 2))
+		_popup(pos + Vector2(0, -30), "", "×2!", COL_YELLOW)
+	_add_coins(bonus)
+
+
+## 점수제 제거(A안): 판정 글자(PERFECT/GREAT/GOOD)와 점수 "+N" 팝업은 띄우지 않음
+func _popup(pos: Vector2, tex: String, text: String, color: Color, drift := -1.0) -> void:
+	if tex.begins_with("word_") or text.begins_with("+") or text.begins_with("GREAT"):
+		return
+	super._popup(pos, tex, text, color, drift)
+
+
+func removal_points() -> int:
+	return 0
+
+
+func _add_coins(amount: float) -> void:
+	_coin_acc += amount
+	if _coin_acc >= 1.0:
+		var whole := int(floor(_coin_acc))
+		_coin_acc -= whole
+		today_earned += whole
+		coins_earned.emit(whole)
+
+
+## 환자 끝(두 면 모두 깨끗) 또는 하루 끝(시간 0)
+func _end_round() -> void:
+	_vibrating = false
+	_buzz.stop()
+	if _time_left <= 0.0:
+		_running = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		day_finished.emit()
+		return
+	_running = false
+	patients_today += 1
+	_add_coins(float(GameState.balance.get("patient_bonus", 5)))
+	_popup(Vector2(320, 180), "", "치료 완료!  +%d" % int(GameState.balance.get("patient_bonus", 5)), COL_MINT)
+	_add_fx("sparkle", 5, Vector2(320, 170), 0.6, 2.0)
+	Sfx.play("done")
+	_walkers.append({"sp": patient, "x": 320.0, "t": 0.0})
+	_next_delay = float(GameState.balance.get("next_patient_delay_sec", 1.2))
+	patient_finished.emit()
+
+
+func _process(delta: float) -> void:
+	super._process(delta)
+	if not visible:
+		return
+	# 환자 사이에도 하루 시간은 흐름
+	if _next_delay >= 0.0:
+		_time_left -= delta
+		_next_delay -= delta
+		if _time_left <= 0.0:
+			_time_left = 0.0
+			_next_delay = -1.0
+			_end_round()
+		elif _next_delay < 0.0:
+			_next_patient()
+	_update_helpers(delta)
+	for w in _walkers:
+		w.t += delta
+		w.x += WALK_SPEED * delta
+	_walkers = _walkers.filter(func(w): return w.x < 700.0)
+
+
+## 동물보건사: 지금 면의 치석 한 칸을 골라 그 자리를 자동으로 깎음
+func _update_helpers(delta: float) -> void:
+	var speed := GameState.helper_speed()
+	if speed <= 0.0 or not _running or _counting > 0.0 or _flip_t >= 0.0:
+		return
+	var cells: Dictionary = _cells[_side]
+	if cells.is_empty():
+		return
+	if not cells.has(_auto_cell):
+		_auto_cell = cells.keys().pick_random()
+	var lp := Vector2(_auto_cell * CELL) + Vector2(1.5, 1.5)
+	_scrape(lp, delta * speed / GameState.scrape_mult())
+
+
+# --- 화면 ---------------------------------------------------------------------
+
+func _draw_game() -> void:
+	super._draw_game()
+	if _mw == 0:
+		return
+	# 위쪽 바 왼쪽 제목 자리를 "N일차 진료 · 환자 이름" 으로
+	var title_rect := Rect2(BAR_POS + Vector2(8, 5), Vector2(186, 17))
+	_canvas.draw_rect(title_rect, COL_NAVY)
+	_text(BAR_POS + Vector2(17, 17), "%s  %s" % [tr("HUD_TITLE") % GameState.day, SPECIES_NAMES.get(patient, "")],
+			11, COL_TEXT, 172.0, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_hud() -> void:
+	# 원본의 점수/콤보/치아 시간 대신: 아래 대기실 줄 + 코인
+	_canvas.draw_rect(Rect2(0, 300, 640, 60), Color(0.05, 0.06, 0.11, 1.0))
+	_canvas.draw_rect(Rect2(0, STRIP_Y, 640, 1), Color("2c3350"))
+	_text(Vector2(8, 326), tr("HUD_WAITING"), 9, COL_SUB)
+	_blit("bench", BENCH_POS - Vector2(0, 19))
+	for i in mini(_queue.size(), 3):
+		var key := "sit_" + _queue[i]
+		var tex: Texture2D = _tex.get(key)
+		if tex != null:
+			var bottom := BENCH_POS + Vector2(-26 + i * 26, -14)
+			_blit(key, bottom - Vector2(0, tex.get_height() / 2.0))
+	for w in _walkers:
+		var frame := int(w.t * 16.0) % WALK_FRAMES + 1
+		var key := "walk_%s_%d" % [w.sp, frame]
+		var tex: Texture2D = _tex.get(key)
+		if tex != null:
+			# 옆모습은 왼쪽을 보므로 오른쪽으로 걸을 때 좌우 반전
+			_blit(key, Vector2(w.x, STRIP_Y - tex.get_height() / 2.0), Vector2(-1, 1))
+	var right := 622.0
+	_text(Vector2(right - 200, 322), tr("HUD_TODAY") % GameState.format_number(today_earned), 13, COL_YELLOW, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(right - 200, 340), tr("HUD_WALLET") % GameState.format_number(GameState.coins), 10, COL_SUB, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	if GameState.helper_count() > 0:
+		_text(Vector2(right - 380, 340), tr("HUD_HELPERS") % GameState.helper_count(), 10, COL_MINT, 160.0, HORIZONTAL_ALIGNMENT_RIGHT)
+		_draw_helper_tool()
+
+
+## 동물보건사가 깎고 있는 자리에 작은 스케일러 (반투명)
+func _draw_helper_tool() -> void:
+	if not _running or _counting > 0.0 or _flip_t >= 0.0 or not (_cells[_side] as Dictionary).has(_auto_cell):
+		return
+	var p := _screen(Vector2(_auto_cell * CELL) + Vector2(1.5, 1.5), _side)
+	var key := "scaler_universal_%d" % (int(_anim * 30.0) % 4 + 1)
+	if not _tex.has(key):
+		key = "scaler_1"
+	var tex: Texture2D = _tex.get(key)
+	if tex == null:
+		return
+	_blit(key, p + Vector2(30, -12) * 0.6, Vector2(0.6, 0.6), Color(1, 1, 1, 0.7), SCALER_ANGLE)
+
+
+## 원본의 Esc(포기) 대신 아무것도 안 함. 나머지 입력(면 뒤집기, 팁 바꾸기)은 그대로
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		return
+	super._unhandled_input(event)

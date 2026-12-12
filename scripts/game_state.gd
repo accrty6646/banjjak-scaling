@@ -12,6 +12,8 @@ var levels: Dictionary = {}
 
 
 func _ready() -> void:
+	# 언어 선택 메뉴(6-2 다국어)가 생기기 전까지는 한국어로 고정
+	TranslationServer.set_locale("ko")
 	_load_balance()
 	load_game()
 
@@ -62,10 +64,12 @@ func buy(id: String) -> bool:
 	return true
 
 
-func click_power() -> int:
-	return 1 + level("scaler") * int(get_upgrade("scaler").get("effect", 1))
+## 스케일러 강화: 깎는 속도 배율 (1 + 레벨 × 0.2)
+func scrape_mult() -> float:
+	return 1.0 + level("scaler") * float(get_upgrade("scaler").get("effect", 0.2))
 
 
+## 정밀 팁: 이빨 하나를 다 깎았을 때 보너스가 2배가 될 확률
 func crit_chance() -> float:
 	return level("tip") * float(get_upgrade("tip").get("effect", 0.0))
 
@@ -74,8 +78,9 @@ func helper_count() -> int:
 	return level("helper")
 
 
-func auto_power_per_sec() -> float:
-	return helper_count() * float(get_upgrade("helper").get("effect", 1))
+## 동물보건사가 깎는 속도 (사람 손 유니버설 팁 = 1.0 기준)
+func helper_speed() -> float:
+	return helper_count() * float(balance.get("helper_speed", 0.25))
 
 
 func settle_day(earned: int) -> void:

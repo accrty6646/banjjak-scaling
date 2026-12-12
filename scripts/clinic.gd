@@ -1,0 +1,142 @@
+extends Node
+## 메인 씬: 하루 진료(ClinicScaling) → 하루 정산(업그레이드 구매) → 다음 날 반복.
+## 하루 동안 번 코인은 정산 때 보유 코인으로 들어오고, 업그레이드는 정산 화면에서만 산다.
+## 테스트용: F2 를 누르면 하루가 바로 끝남.
+
+const COL_NAVY := Color("1f2233")
+const COL_PANEL := Color("2c3350")
+const COL_TEXT := Color("f4f6fb")
+const COL_SUB := Color("c9d3e6")
+const COL_MINT := Color("a9dcc9")
+const COL_YELLOW := Color("f2d16b")
+
+var game: ClinicScaling
+var settling := false
+
+var _layer: CanvasLayer
+var _panel: PanelContainer
+var _box: VBoxContainer
+
+
+func _ready() -> void:
+	RenderingServer.set_default_clear_color(COL_NAVY)
+	game = ClinicScaling.new()
+	add_child(game)
+	game.day_finished.connect(_on_day_finished)
+	_build_settlement()
+	await get_tree().process_frame
+	game.start_day()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not settling and event.is_action_pressed("debug_end_day"):
+		game._time_left = 0.0
+		game._end_round()
+
+
+func _on_day_finished() -> void:
+	if settling:
+		return
+	settling = true
+	GameState.settle_day(game.today_earned)
+	Sfx.play("done")
+	_show_settlement()
+
+
+func _build_settlement() -> void:
+	_layer = CanvasLayer.new()
+	_layer.layer = 40
+	add_child(_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.04, 0.08, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(dim)
+	_panel = PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = COL_PANEL
+	box.border_color = COL_NAVY
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(4)
+	box.set_content_margin_all(12)
+	_panel.add_theme_stylebox_override("panel", box)
+	_panel.position = Vector2(110, 40)
+	_panel.custom_minimum_size = Vector2(420, 0)
+	_layer.add_child(_panel)
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 5)
+	_panel.add_child(_box)
+	_layer.visible = false
+
+
+func _label(text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+func _button(text: String, size: int) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", size)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = COL_NAVY
+	normal.set_corner_radius_all(3)
+	normal.set_content_margin_all(4)
+	var hover := normal.duplicate()
+	hover.bg_color = COL_MINT
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", hover)
+	b.add_theme_color_override("font_color", COL_TEXT)
+	b.add_theme_color_override("font_hover_color", COL_NAVY)
+	b.mouse_entered.connect(func(): Sfx.play("menu_move"))
+	return b
+
+
+func _show_settlement() -> void:
+	for c in _box.get_children():
+		c.queue_free()
+	_box.add_child(_label(tr("SETTLE_TITLE") % GameState.day, 18, COL_YELLOW))
+	_box.add_child(_label(tr("SETTLE_EARNED") % GameState.format_number(game.today_earned), 12, COL_TEXT))
+	_box.add_child(_label(tr("SETTLE_ANIMALS") % game.patients_today, 12, COL_TEXT))
+	_box.add_child(_label(tr("SETTLE_WALLET") % GameState.format_number(GameState.coins), 12, COL_MINT))
+	_box.add_child(HSeparator.new())
+	for id in GameState.upgrade_ids():
+		_box.add_child(_upgrade_row(id))
+	_box.add_child(HSeparator.new())
+	var next := _button(tr("SETTLE_NEXT"), 14)
+	next.pressed.connect(_on_next_day)
+	_box.add_child(next)
+	_layer.visible = true
+	_panel.reset_size()
+
+
+func _upgrade_row(id: String) -> HBoxContainer:
+	var u := GameState.get_upgrade(id)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var name_label := _label("%s %s" % [tr(u.name_key), tr("UPG_LEVEL") % GameState.level(id)], 12, COL_TEXT)
+	name_label.custom_minimum_size = Vector2(130, 0)
+	row.add_child(name_label)
+	var desc := _label(tr(u.desc_key), 10, COL_SUB)
+	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(desc)
+	var buy := _button(tr("UPG_BUY") % GameState.format_number(GameState.cost(id)), 11)
+	buy.custom_minimum_size = Vector2(80, 0)
+	buy.disabled = not GameState.can_buy(id)
+	buy.pressed.connect(func():
+		if GameState.buy(id):
+			Sfx.play("menu_select")
+			_show_settlement())
+	row.add_child(buy)
+	return row
+
+
+func _on_next_day() -> void:
+	Sfx.play("menu_select")
+	GameState.start_next_day()
+	_layer.visible = false
+	settling = false
+	game.start_day()

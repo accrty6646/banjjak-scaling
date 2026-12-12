@@ -1,21 +1,19 @@
 keys,ko,en
-TOP_COINS,코인 %s,Coins %s
-TOP_TODAY,오늘 번 코인 %s,Earned today %s
-TOP_DAY,%d일차 · 남은 시간 %s,Day %d · %s left
-TOP_HELPERS,동물보건사 ×%d,Vet techs ×%d
-ANIMAL_SMALL_DOG,소형견,Small dog
-HINT_CURSOR,누른 채로 스케일러를 움직여 치석을 문지르세요,Hold and move the scaler to scrub off tartar
-PROGRESS_TARTAR,이 환자 치석 %d/%d개 제거,Tartar removed %d/%d
+HUD_TITLE,%d일차 진료,Day %d
+HUD_TODAY,오늘 +%s,Today +%s
+HUD_WALLET,보유 %s,Coins %s
+HUD_HELPERS,동물보건사 ×%d,Vet techs ×%d
+HUD_WAITING,대기,Waiting
 SETTLE_TITLE,%d일차 진료 끝!,Day %d done!
 SETTLE_EARNED,오늘 번 코인: %s,Coins earned today: %s
 SETTLE_ANIMALS,치료한 환자: %d마리,Patients treated: %d
 SETTLE_WALLET,보유 코인: %s,Coins: %s
 SETTLE_NEXT,다음 날 진료 시작,Start next day
 UPG_SCALER,스케일러 강화,Sharper scaler
-UPG_SCALER_DESC,클릭 치료력 +1,Click power +1
+UPG_SCALER_DESC,깎는 속도 +20%,Scraping speed +20%
 UPG_TIP,정밀 팁,Precision tip
-UPG_TIP_DESC,클릭 2배 확률 +2%,Double-hit chance +2%
+UPG_TIP_DESC,이빨 보너스 2배 확률 +2%,Double tooth bonus chance +2%
 UPG_HELPER,동물보건사 고용,Hire a vet tech
-UPG_HELPER_DESC,초당 자동 치료력 +1,Auto power +1 per second
+UPG_HELPER_DESC,자동으로 치석을 깎음,Scrapes tartar automatically
 UPG_LEVEL,Lv.%d,Lv.%d
 UPG_BUY,%s 코인,%s coins
