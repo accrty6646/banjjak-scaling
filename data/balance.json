@@ -1,0 +1,14 @@
+{
+  "day_length_sec": 180,
+  "next_animal_delay_sec": 1.0,
+  "tartar_per_animal": 5,
+  "tartar_hp": 6,
+  "coin_per_tartar": 1,
+  "finish_bonus": 3,
+  "crit_multiplier": 2,
+  "upgrades": [
+    { "id": "scaler",  "name_key": "UPG_SCALER",  "desc_key": "UPG_SCALER_DESC",  "base_cost": 10,  "growth": 1.15, "effect": 1 },
+    { "id": "tip",     "name_key": "UPG_TIP",     "desc_key": "UPG_TIP_DESC",     "base_cost": 50,  "growth": 1.2,  "effect": 0.02 },
+    { "id": "helper",  "name_key": "UPG_HELPER",  "desc_key": "UPG_HELPER_DESC",  "base_cost": 100, "growth": 1.15, "effect": 1 }
+  ]
+}
