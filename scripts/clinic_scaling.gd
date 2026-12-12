@@ -13,12 +13,15 @@ signal coins_earned(amount: int)
 signal patient_finished
 signal day_finished
 
-const SPECIES := ["puppy", "cat", "husky"]
-const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키"}
+const SPECIES := ["puppy", "cat", "husky", "senior"]
+const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키", "senior": "노령견"}
 const STRIP_Y := 346.0                 # 아래 대기실 바닥선
 const BENCH_POS := Vector2(80, 338)    # 대기 의자 가운데 아래
 const WALK_SPEED := 70.0
 const WALK_FRAMES := 8
+## 도구 교체 단계별 그림과 끝(치석에 닿는 점) 위치. 0단계는 본편 수동 스케일러
+const TOOLS := ["", "sonic", "ultrasonic", "laser"]
+const TOOL_TIPS := {"sonic": Vector2(0, 9), "ultrasonic": Vector2(0, 13), "laser": Vector2(0, 7)}
 
 var day_length := 180.0
 var today_earned := 0
@@ -54,6 +57,9 @@ func _ready() -> void:
 	_try_load("bench", "res://assets/props/waiting_bench.png")
 	for i in 4:
 		_try_load("coin_%d" % (i + 1), "res://assets/ui/coin_%d.png" % (i + 1))
+	for t in TOOLS:
+		if t != "":
+			_try_load("tool_" + t, "res://assets/scaling/tool_%s.png" % t)
 
 
 ## 하루 시작: 첫 환자는 3-2-1 카운트다운과 함께
@@ -392,3 +398,19 @@ func cheat_end_day() -> void:
 	_next_delay = -1.0
 	_time_left = 0.0
 	_end_round()
+
+
+## 도구 교체를 산 뒤에는 그 단계 도구 그림으로 (진동은 흔들림으로 표현). 0단계는 본편 그대로
+func _draw_scaler() -> void:
+	var tool := String(TOOLS[clampi(GameState.tool_tier(), 0, TOOLS.size() - 1)])
+	var tex: Texture2D = _tex.get("tool_" + tool)
+	if tool == "" or tex == null:
+		super._draw_scaler()
+		return
+	var jitter := Vector2(randf_range(-0.8, 0.8), randf_range(-0.8, 0.8)) if _vibrating else Vector2.ZERO
+	_canvas.draw_set_transform(_tip + jitter, SCALER_ANGLE, Vector2.ONE)
+	_canvas.draw_texture(tex, -TOOL_TIPS.get(tool, Vector2.ZERO))
+	_canvas.draw_set_transform(Vector2.ZERO)
+	if _vibrating:
+		var fwd := _spray_dir()
+		_blit("spray_%d" % (1 + int(_anim * 12.0) % 4), _tip + fwd * 8.0, Vector2(0.7, 0.7), Color(1, 1, 1, 0.7), fwd.angle() + PI)
