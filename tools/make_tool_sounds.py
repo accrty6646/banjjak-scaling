@@ -1,7 +1,7 @@
 """초음파, 레이저 작동음과 타격음 만들기 (귀가 편하도록 낮고 둥글게).
 실행: python3 tools/make_tool_sounds.py assets/audio
-  tool_ultra_loop.wav  초음파 작동음: 맑은 이이잉 (1kHz 부드러운 사인 두 개 + 5도 위 반짝임 + 잔잔한 떨림 + 낮은 받침), 2초 반복
-  tool_laser_loop.wav  레이저 작동음: 부드럽게 감기는 쉬이잉 (오르내리는 대역 잡음) + 따뜻한 화음 패드, 2초 반복
+  tool_ultra_synth_loop.wav  (안 씀, 녹음으로 교체: tools/cut_ultra_recording.py) 초음파 합성음: 맑은 이이잉 (1kHz 부드러운 사인 두 개 + 5도 위 반짝임 + 잔잔한 떨림 + 낮은 받침), 2초 반복
+  tool_laser_synth_loop.wav  (안 씀, 녹음으로 교체) 레이저 합성음: 둥근 화음 코러스 + 낮게 오르내리는 작은 쉬이잉, 2초 반복
   hit_ultra_1~3.wav    초음파 타격음: '톡' (낮은 쿵 + 짧은 딸깍), 세 가지 높이
   hit_laser_1~3.wav    레이저 타격음: '퐁' 하고 터지는 부드러운 팝 + 작은 지직"""
 import sys, wave, numpy as np
@@ -31,12 +31,12 @@ ultra = (np.sin(2 * np.pi * 110 * t) + 0.5 * np.sin(2 * np.pi * 220 * t) + 0.25 
 ultra *= 0.85 + 0.15 * np.sin(2 * np.pi * 8 * t)
 grit = lowpass(rng.normal(0, 1, SR), 1800) * 0.25
 grit = np.roll(grit, 0); grit[-2000:] = grit[-2000:] * np.linspace(1, 0, 2000) + grit[:2000] * np.linspace(0, 1, 2000)
-save("tool_ultra_loop", lowpass(ultra + grit, 2500), 0.6)
+save("tool_ultra_synth_loop", lowpass(ultra + grit, 2500), 0.6)
 # 레이저: 따뜻한 험 + 천천히 일렁이는 화음
 laser = (np.sin(2 * np.pi * 90 * t) + 0.6 * np.sin(2 * np.pi * 135 * t) + 0.3 * np.sin(2 * np.pi * 180 * t)
          + 0.15 * np.sin(2 * np.pi * 270 * t + 0.5 * np.sin(2 * np.pi * 3 * t)))
 laser *= 0.8 + 0.2 * np.sin(2 * np.pi * 2 * t)
-save("tool_laser_loop", lowpass(laser, 2000), 0.6)
+save("tool_laser_synth_loop", lowpass(laser, 2000), 0.6)
 
 
 def hit_ultra(f0):
@@ -82,17 +82,22 @@ u += np.sin(2 * np.pi * 1500 * t2 + 0.8 * np.sin(2 * np.pi * 6 * t2)) * 0.12    
 u *= 0.82 + 0.18 * np.sin(2 * np.pi * 40 * t2)                                     # 잔잔한 떨림 (초음파 느낌)
 u += np.sin(2 * np.pi * 110 * t2) * 0.25 + np.sin(2 * np.pi * 220 * t2) * 0.1     # 낮은 받침
 u += bandsweep(rng.normal(0, 1, len(t2)), np.full(len(t2), 3000.0), 1200) * 0.04
-save("tool_ultra_loop", lowpass(u, 4500), 0.55)
-# 레이저: 부드럽게 감기는 '쉬이잉' (천천히 오르내리는 대역 잡음) + 따뜻한 화음 패드
-centers = 1800 + 700 * np.sin(2 * np.pi * 0.5 * t2)
-shh = bandsweep(rng.normal(0, 1, len(t2)), centers, 500)
+save("tool_ultra_synth_loop", lowpass(u, 4500), 0.55)
+# 레이저 3판: 귀가 편한 '쉬이잉' (거슬리던 1~2kHz 바람을 낮추고 둥근 화음 위주로)
+#   - 바람: 700~1,100Hz 사이를 2초에 한 번 천천히 오르내림, 작게
+#   - 화음: A 장3화음(220, 277.5, 330Hz)을 0.5Hz 어긋난 쌍으로 겹쳐 잔잔한 코러스
+#   - 반짝임: 660Hz 를 아주 작게, 숨쉬듯 커졌다 작아짐
+centers = 900 + 200 * np.sin(2 * np.pi * 0.5 * t2)
+shh = bandsweep(rng.normal(0, 1, len(t2)), centers, 350)
 shh /= np.abs(shh).max() + 1e-9
-pad = (np.sin(2 * np.pi * 440 * t2 + 0.6 * np.sin(2 * np.pi * 5 * t2)) + np.sin(2 * np.pi * 441.5 * t2)
-       + 0.6 * np.sin(2 * np.pi * 660 * t2) + 0.3 * np.sin(2 * np.pi * 880 * t2 + 0.4 * np.sin(2 * np.pi * 3 * t2)))
+pad = np.zeros_like(t2)
+for f, a in ((220, 1.0), (277.5, 0.7), (330, 0.6)):
+    pad += a * (np.sin(2 * np.pi * f * t2) + np.sin(2 * np.pi * (f + 0.5) * t2 + 1.0))
 pad /= np.abs(pad).max() + 1e-9
-hum = np.sin(2 * np.pi * 110 * t2) * 0.5
-l2 = shh * 0.45 + pad * 0.35 * (0.85 + 0.15 * np.sin(2 * np.pi * 1 * t2)) + hum * 0.25
-save("tool_laser_loop", lowpass(l2, 5000), 0.55)
+shine = np.sin(2 * np.pi * 660 * t2) * (0.5 + 0.5 * np.sin(2 * np.pi * 0.5 * t2 - np.pi / 2))
+hum = np.sin(2 * np.pi * 110 * t2)
+l2 = pad * 0.5 * (0.9 + 0.1 * np.sin(2 * np.pi * 1 * t2)) + shh * 0.18 + shine * 0.08 + hum * 0.2
+save("tool_laser_synth_loop", lowpass(l2, 2500), 0.5)
 
 for i, f0 in enumerate((180, 210, 240)):
     save("hit_ultra_%d" % (i + 1), hit_ultra(f0), 0.75)
