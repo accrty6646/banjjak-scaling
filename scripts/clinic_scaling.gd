@@ -52,6 +52,8 @@ func _ready() -> void:
 		for i in WALK_FRAMES:
 			_try_load("walk_%s_%d" % [sp, i + 1], "res://assets/sprites/%s_walk_side_%d.png" % [sp, i + 1])
 	_try_load("bench", "res://assets/props/waiting_bench.png")
+	for i in 4:
+		_try_load("coin_%d" % (i + 1), "res://assets/ui/coin_%d.png" % (i + 1))
 
 
 ## 하루 시작: 첫 환자는 3-2-1 카운트다운과 함께
@@ -291,19 +293,26 @@ func _draw_hud() -> void:
 			_blit(key, Vector2(w.x, STRIP_Y - tex.get_height() / 2.0), Vector2(-1, 1))
 	var right := 622.0
 	var bump := int(round(3.0 * exp(-_today_pop * 10.0)))
-	_text(Vector2(right - 200, 322), tr("HUD_TODAY") % GameState.format_number(shown_today), 13 + bump, COL_YELLOW, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	var today_text := tr("HUD_TODAY") % GameState.format_number(shown_today)
+	_text(Vector2(right - 200, 322), today_text, 13 + bump, COL_YELLOW, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	var tw := ThemeDB.fallback_font.get_string_size(today_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13 + bump).x
+	_draw_coin(Vector2(right - tw - 9, 317))
 	_text(Vector2(right - 200, 340), tr("HUD_WALLET") % GameState.format_number(GameState.coins), 10, COL_SUB, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	if GameState.helper_count() > 0:
 		_text(Vector2(right - 380, 340), tr("HUD_HELPERS") % GameState.helper_count(), 10, COL_MINT, 160.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		_draw_helper_tool()
 	_draw_hint()
 	for c in _coin_fx:
-		_draw_coin(c.pos)
+		_draw_coin(c.pos, float(c.age))
 
 
-## 임시 코인 그림 (코인 모양은 나중에 정함): 금색 동전 + 가운데 하얀 이빨 점
-func _draw_coin(p: Vector2) -> void:
+## 발바닥 코인 (assets/ui/coin_1~4, 돌면서 날아감). 그림이 없으면 임시 동전
+func _draw_coin(p: Vector2, age := 0.0) -> void:
 	p = p.round()
+	var key := "coin_%d" % (int(age * 12.0) % 4 + 1)
+	if _tex.has(key):
+		_blit(key, p)
+		return
 	_canvas.draw_circle(p, 4.5, Color("7a4a12"))
 	_canvas.draw_circle(p, 3.5, Color("f2c94c"))
 	_canvas.draw_rect(Rect2(p + Vector2(-1, -2), Vector2(2, 3)), Color("fff8e0"))
