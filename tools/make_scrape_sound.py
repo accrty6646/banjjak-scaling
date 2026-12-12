@@ -1,7 +1,7 @@
 """수동 스케일러 긁는 소리 만들기 (사과 깎는 소리 느낌).
 실행: python3 tools/make_scrape_sound.py <저장 폴더>
 칼이 껍질을 미끄러지는 '스윽' (중간 톤 잡음) + 과육 섬유가 끊기는 촘촘한 '사각' 알갱이 + 살짝 촉촉한 물기.
-게임은 peel1 -> assets/audio/sfx_scrape.wav (peel2, peel3, apple1, apple2 는 비교용)."""
+게임은 peel1 -> assets/audio/sfx_scrape.wav. 연필 느낌 pencil1, pencil2 -> sfx_scrape_pencil1~2.wav (바꾸려면 sfx_scrape.wav 에 덮어쓰기)."""
 import numpy as np, wave, sys
 
 SR = 44100
@@ -71,6 +71,28 @@ def make_peel(dur, center, stick_hz, density, seed):
     return x / (np.abs(x).max() + 1e-9) * 0.8
 
 
+def make_pencil(dur, grain_center, density, seed, soft=False):
+    """연필로 글씨 쓰는 소리: 흑연이 종이 결을 긁는 마른 알갱이 잡음 + 책상에 울리는 낮은 몸통.
+    획의 속도에 따라 소리 크기가 출렁임 (빨리 그을 때 커짐)."""
+    rng = np.random.default_rng(seed)
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    # 종이 결: 아주 촘촘한 마른 알갱이
+    grit = np.zeros(n)
+    m = int(density * dur)
+    idx = rng.integers(0, n - 40, m)
+    for i in idx:
+        g = int(rng.integers(6, 30))
+        grit[i:i + g] += rng.normal(0, 1, g) * np.hanning(g) * rng.uniform(0.2, 1.0)
+    grit = bandpass(grit, grain_center, grain_center * (0.5 if soft else 0.7))
+    body = bandpass(rng.normal(0, 1, n), 450 if soft else 600, 250) * (0.5 if soft else 0.35)
+    x = grit / (np.abs(grit).max() + 1e-9) + body / (np.abs(body).max() + 1e-9) * 0.4
+    # 획 속도: 시작에서 빨라졌다가 끝에서 느려짐 + 손떨림 같은 잔물결
+    speed = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 0.6 * (0.85 + 0.15 * np.sin(2 * np.pi * 23 * t + rng.uniform(0, 6)))
+    x *= speed * np.minimum(1, t / 0.006)
+    return x / (np.abs(x).max() + 1e-9) * 0.8
+
+
 def save(path, x):
     w = wave.open(path, "wb")
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
@@ -96,6 +118,8 @@ if __name__ == "__main__":
     P1 = make_peel(0.30, 3800, 70, 1800, 21)   # 껍질 벗기기: 사각사각 (게임에서 씀)
     P2 = make_peel(0.30, 2800, 50, 1500, 22)   # 조금 더 낮고 아삭하게
     P3 = make_peel(0.30, 4500, 95, 2200, 23)   # 더 잘고 빠르게
-    for name, x in (("peel1", P1), ("peel2", P2), ("peel3", P3)):
+    W1 = make_pencil(0.26, 4200, 9000, 31)              # 연필 HB: 또렷하게 사각
+    W2 = make_pencil(0.28, 2600, 7000, 32, soft=True)   # 연필 4B: 부드럽고 낮게
+    for name, x in (("peel1", P1), ("peel2", P2), ("peel3", P3), ("pencil1", W1), ("pencil2", W2)):
         save(d + "/%s.wav" % name, x)
         demo(x, d + "/%s_2sec.wav" % name)
