@@ -1,51 +1,66 @@
-"""수동 스케일러 긁는 소리 만들기. 실행: python3 tools/make_scrape_sound.py <저장 폴더>
-A = 사각사각(가늘고 촘촘, 게임에서 씀 -> assets/audio/sfx_scrape.wav), B = 서걱서걱(굵고 거침 -> sfx_scrape_b.wav)."""
+"""수동 스케일러 긁는 소리 만들기 (사과 깎는 소리 느낌).
+실행: python3 tools/make_scrape_sound.py <저장 폴더>
+칼이 껍질을 미끄러지는 '스윽' (중간 톤 잡음) + 과육 섬유가 끊기는 촘촘한 '사각' 알갱이 + 살짝 촉촉한 물기.
+게임은 apple1 -> assets/audio/sfx_scrape.wav, 조금 더 낮고 굵은 apple2 -> sfx_scrape_b.wav."""
 import numpy as np, wave, sys
-sr = 44100
-def hp(x, n=2):
-    for _ in range(n): x = np.diff(x, prepend=0)
-    return x
-def bandish(x):
-    x = hp(x, 2)
-    k = np.ones(3) / 3
-    return np.convolve(x, k, 'same')
-def grains(dur, rate, seed, bright=1.0):
+
+SR = 44100
+
+
+def bandpass(x, center, width):
+    # 주파수 영역에서 가우스 모양으로 걸러 냄 (center Hz 주변만 남김)
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    X *= np.exp(-((f - center) / width) ** 2)
+    return np.fft.irfft(X, len(x))
+
+
+def make(dur, center, crackle_rate, seed):
     rng = np.random.default_rng(seed)
-    n = int(sr * dur); out = np.zeros(n)
-    t = 0.0
-    while t < dur:
-        g = int(sr * rng.uniform(0.0015, 0.004))
-        i = int(t * sr)
-        if i + g >= n: break
-        burst = rng.uniform(-1, 1, g) * np.hanning(g) * rng.uniform(0.4, 1.0)
-        out[i:i + g] += burst
-        t += 1.0 / (rate * rng.uniform(0.6, 1.4))
-    out = bandish(out) * bright
-    # 바탕의 가는 사르륵 잡음
-    bed = bandish(rng.uniform(-1, 1, n)) * 0.12
-    return out + bed
-def env2(n, split=0.55):
-    # "사" (부드럽게) + "각" (짧고 또렷)
-    t = np.linspace(0, 1, n)
-    a = np.exp(-((t - 0.22) / 0.16) ** 2) * 0.75
-    b = np.exp(-((t - 0.70) / 0.10) ** 2) * 1.0
-    return a + b
-def make(dur, rate, seed):
-    x = grains(dur, rate, seed)
-    x *= env2(len(x))
-    x *= np.minimum(1, np.arange(len(x)) / (sr * 0.004))
-    x /= np.abs(x).max() + 1e-9
-    return x * 0.8
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    # 1) 슥: 중간 톤으로 걸러 낸 잡음, 칼이 지나가며 조금씩 높아짐
+    slide = bandpass(rng.normal(0, 1, n), center, center * 0.45)
+    slide *= 0.55 + 0.45 * (t / dur)
+    # 2) 사각: 섬유가 끊기는 짧은 딱딱 소리 (불규칙하게 촘촘히)
+    crack = np.zeros(n)
+    pos = 0.0
+    while pos < dur:
+        i = int(pos * SR)
+        g = int(SR * rng.uniform(0.0008, 0.0025))
+        if i + g >= n:
+            break
+        crack[i:i + g] += rng.normal(0, 1, g) * np.hanning(g) * rng.uniform(0.3, 1.0) ** 2
+        pos += 1.0 / (crackle_rate * rng.uniform(0.5, 1.5))
+    crack = bandpass(crack, center * 1.5, center * 0.8)
+    # 3) 촉촉함: 아주 낮게 깔리는 작은 물기 소리
+    wet = bandpass(rng.normal(0, 1, n), 700, 300) * 0.25
+    x = slide / (np.abs(slide).max() + 1e-9) * 0.5 + crack / (np.abs(crack).max() + 1e-9) * 0.9 + wet / (np.abs(wet).max() + 1e-9) * 0.15
+    # 모양: 빠르게 시작 → 쭉 밀고 → 끝에서 톡 떨어짐
+    env = np.minimum(1, t / 0.012) * np.where(t < dur * 0.8, 1.0, np.maximum(0, 1 - (t - dur * 0.8) / (dur * 0.2)))
+    x *= env
+    return x / (np.abs(x).max() + 1e-9) * 0.8
+
+
 def save(path, x):
-    w = wave.open(path, 'wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
-    w.writeframes((np.clip(x, -1, 1) * 32767).astype('<i2').tobytes()); w.close()
+    w = wave.open(path, "wb")
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+    w.writeframes((np.clip(x, -1, 1) * 32767).astype("<i2").tobytes())
+    w.close()
+
+
 def demo(x, path, per_sec=3, secs=2.0):
-    out = np.zeros(int(sr * secs))
+    out = np.zeros(int(SR * secs))
     for k in range(int(per_sec * secs)):
-        i = int(k * sr / per_sec); seg = x[: len(out) - i]
-        out[i:i + len(seg)] += seg * np.random.default_rng(k).uniform(0.8, 1.0)
+        i = int(k * SR / per_sec)
+        seg = x[: len(out) - i]
+        out[i:i + len(seg)] += seg * np.random.default_rng(k).uniform(0.85, 1.0)
     save(path, out)
-A = make(0.20, 260, 7)     # 사각사각 (가늘고 촘촘)
-B = make(0.24, 150, 11)    # 서걱서걱 (조금 굵고 거침)
-save(sys.argv[1] + '/A.wav', A); save(sys.argv[1] + '/B.wav', B)
-demo(A, sys.argv[1] + '/A_2sec.wav'); demo(B, sys.argv[1] + '/B_2sec.wav')
+
+
+if __name__ == "__main__":
+    d = sys.argv[1]
+    A1 = make(0.26, 2400, 520, 3)    # 사과 깎는 소리
+    A2 = make(0.28, 1700, 420, 5)    # 조금 더 낮고 굵게
+    save(d + "/apple1.wav", A1); save(d + "/apple2.wav", A2)
+    demo(A1, d + "/apple1_2sec.wav"); demo(A2, d + "/apple2_2sec.wav")
