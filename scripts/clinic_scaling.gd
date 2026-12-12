@@ -19,9 +19,15 @@ const STRIP_Y := 346.0                 # 아래 대기실 바닥선
 const BENCH_POS := Vector2(80, 338)    # 대기 의자 가운데 아래
 const WALK_SPEED := 70.0
 const WALK_FRAMES := 8
-## 도구 교체 단계별 그림과 끝(치석에 닿는 점) 위치. 0단계는 본편 수동 스케일러
-const TOOLS := ["", "sonic", "ultrasonic", "laser"]
-const TOOL_TIPS := {"sonic": Vector2(0, 9), "ultrasonic": Vector2(0, 13), "laser": Vector2(0, 7)}
+## 도구 교체 단계별 그림과 끝(치석에 닿는 점) 위치: 수동 → 소닉 → 초음파 → 레이저
+##   manual     전원도 물도 없음. 앞뒤로 긁는 손동작, 긁는 소리
+##   sonic      느리고 크게 원을 그리며 떨림, 낮은 진동음, 물 조금
+##   ultrasonic 빠르고 잘게 떨림, 본편 진동음, 물 많이 (본편과 같음)
+##   laser      떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
+const TOOLS := ["manual", "sonic", "ultrasonic", "laser"]
+const TOOL_TIPS := {"manual": Vector2(0, 9), "sonic": Vector2(0, 9), "ultrasonic": Vector2(0, 13), "laser": Vector2(0, 7)}
+const TOOL_PITCH := {"sonic": 0.62, "ultrasonic": 1.0, "laser": 1.7}
+const COL_LASER := Color("ff6fa8")
 
 var day_length := 180.0
 var today_earned := 0
@@ -41,6 +47,7 @@ var _today_pop := 1.0
 var _coin_sfx_t := 0.0
 var _hint_alpha := 0.0
 var _hint_done := false
+var _scrape_sfx_t := 0.0
 var time_frozen := false              # 치트: 하루 시간 멈춤
 var _coin_acc := 0.0
 var _patient_coins := 0.0              # 지금 환자에게 번 코인 (의료 보험 계산용)
@@ -58,8 +65,7 @@ func _ready() -> void:
 	for i in 4:
 		_try_load("coin_%d" % (i + 1), "res://assets/ui/coin_%d.png" % (i + 1))
 	for t in TOOLS:
-		if t != "":
-			_try_load("tool_" + t, "res://assets/scaling/tool_%s.png" % t)
+		_try_load("tool_" + t, "res://assets/scaling/tool_%s.png" % t)
 
 
 ## 하루 시작: 첫 환자는 3-2-1 카운트다운과 함께
@@ -245,6 +251,7 @@ func _process(delta: float) -> void:
 	_update_helpers(delta)
 	_update_coins(delta)
 	_update_hint(delta)
+	_update_tool_sound(delta)
 	for w in _walkers:
 		w.t += delta
 		w.x += WALK_SPEED * delta
@@ -400,17 +407,77 @@ func cheat_end_day() -> void:
 	_end_round()
 
 
-## 도구 교체를 산 뒤에는 그 단계 도구 그림으로 (진동은 흔들림으로 표현). 0단계는 본편 그대로
+func current_tool() -> String:
+	return String(TOOLS[clampi(GameState.tool_tier(), 0, TOOLS.size() - 1)])
+
+
+## 도구마다 소리: 수동은 진동음 없이 치석에 닿을 때 긁는 소리, 나머지는 높낮이만 다름
+func _update_tool_sound(delta: float) -> void:
+	var tool := current_tool()
+	_scrape_sfx_t -= delta
+	if tool == "manual":
+		if _buzz.playing:
+			_buzz.stop()
+		if _vibrating and _on_tartar and _scrape_sfx_t <= 0.0:
+			Sfx.play("scrape", -6.0)
+			_scrape_sfx_t = 0.16
+	elif _buzz.playing:
+		_buzz.pitch_scale = float(TOOL_PITCH.get(tool, 1.0)) * (1.12 if _on_tartar else 1.0)
+
+
+## 물: 수동과 레이저는 물이 없음 (레이저는 대신 분홍 불티), 소닉은 물이 적음
+func _emit_water(delta: float, on_tooth: bool) -> void:
+	match current_tool():
+		"manual":
+			pass
+		"laser":
+			_drop_acc += delta * 30.0
+			while _drop_acc >= 1.0:
+				_drop_acc -= 1.0
+				if on_tooth:
+					_drops.append({"pos": _tip, "vel": Vector2.from_angle(randf() * TAU) * randf_range(30.0, 70.0),
+							"age": 0.0, "life": randf_range(0.12, 0.25), "col": COL_LASER if randf() < 0.6 else COL_YELLOW})
+		"sonic":
+			super._emit_water(delta * 0.45, on_tooth)
+		_:
+			super._emit_water(delta, on_tooth)
+
+
+## 도구 그림 + 도구마다 다른 움직임
 func _draw_scaler() -> void:
-	var tool := String(TOOLS[clampi(GameState.tool_tier(), 0, TOOLS.size() - 1)])
+	var tool := current_tool()
 	var tex: Texture2D = _tex.get("tool_" + tool)
-	if tool == "" or tex == null:
+	if tex == null:
 		super._draw_scaler()
 		return
-	var jitter := Vector2(randf_range(-0.8, 0.8), randf_range(-0.8, 0.8)) if _vibrating else Vector2.ZERO
-	_canvas.draw_set_transform(_tip + jitter, SCALER_ANGLE, Vector2.ONE)
+	var axis := Vector2.RIGHT.rotated(SCALER_ANGLE)     # 끝 → 손잡이 방향
+	var offset := Vector2.ZERO
+	var rot := 0.0
+	if _vibrating:
+		match tool:
+			"manual":
+				# 끌어당겨 긁는 손동작: 손잡이 쪽으로 쭉 당겼다가 돌아옴 (1초에 약 4번)
+				var ph := fposmod(_anim * 4.0, 1.0)
+				var pull := ph / 0.7 if ph < 0.7 else (1.0 - ph) / 0.3
+				offset = axis * (pull * 3.0)
+				rot = -0.06 * pull
+			"sonic":
+				# 느리고 크게 원을 그리며 떨림
+				offset = Vector2(cos(_anim * 45.0), sin(_anim * 45.0)) * 1.3
+			"ultrasonic":
+				offset = Vector2(randf_range(-0.6, 0.6), randf_range(-0.6, 0.6))
+	_canvas.draw_set_transform(_tip + offset, SCALER_ANGLE + rot, Vector2.ONE)
 	_canvas.draw_texture(tex, -TOOL_TIPS.get(tool, Vector2.ZERO))
 	_canvas.draw_set_transform(Vector2.ZERO)
-	if _vibrating:
-		var fwd := _spray_dir()
-		_blit("spray_%d" % (1 + int(_anim * 12.0) % 4), _tip + fwd * 8.0, Vector2(0.7, 0.7), Color(1, 1, 1, 0.7), fwd.angle() + PI)
+	if not _vibrating:
+		return
+	var fwd := _spray_dir()
+	match tool:
+		"sonic", "ultrasonic":
+			_blit("spray_%d" % (1 + int(_anim * 12.0) % 4), _tip + fwd * 8.0, Vector2(0.7, 0.7), Color(1, 1, 1, 0.7), fwd.angle() + PI)
+		"laser":
+			# 끝에서 앞으로 나가는 짧은 빛줄기 (깜빡임)
+			var a := 0.65 + 0.35 * sin(_anim * 40.0)
+			_canvas.draw_line(_tip, _tip + fwd * 7.0, Color(COL_LASER, 0.35 * a), 3.0)
+			_canvas.draw_line(_tip, _tip + fwd * 7.0, Color(1, 0.9, 0.95, a), 1.0)
+			_canvas.draw_circle(_tip, 2.0, Color(COL_LASER, 0.5 * a))

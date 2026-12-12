@@ -10,6 +10,7 @@ const SOUNDS := {
 	"menu_move": "res://assets/audio/sfx_menu_move.wav",
 	"menu_select": "res://assets/audio/sfx_menu_select.wav",
 	"scaling": "res://assets/audio/sfx_scaling.wav",
+	"scrape": "res://assets/audio/sfx_scrape.wav",     # 반짝 스케일링: 수동 스케일러 긁는 소리
 	"cpr_hit": "res://assets/audio/sfx_cpr_hit.wav",
 	"cpr_miss": "res://assets/audio/sfx_cpr_miss.wav",
 	"cpr_fail": "res://assets/audio/sfx_cpr_fail.wav",
