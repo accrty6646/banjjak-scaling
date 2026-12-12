@@ -25,7 +25,7 @@ const WALK_FRAMES := 8
 ##   ultrasonic 전기식: 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링 + 화면 흔들림, 물 많이
 ##   laser      떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
 const TOOLS := ["manual", "sonic", "ultrasonic", "laser"]
-const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 9), "ultrasonic": Vector2(0, 13), "laser": Vector2(0, 7)}
+const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "laser": Vector2(0, 7)}
 const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.05, "laser": 1.7}
 const TOOL_WATER := {"sonic": 0.5, "ultrasonic": 1.4}
 const COL_LASER := Color("ff6fa8")
@@ -456,7 +456,7 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 		"sonic":
 			# 뒤쪽(손잡이 끝)에서 공기가 새는 김, 치석은 가끔 조금씩 떨어짐
 			if _puff_t <= 0.0:
-				_puffs.append({"pos": _tip + axis * 74.0 + Vector2(randf_range(-2, 2), -2), "age": 0.0})
+				_puffs.append({"pos": _tip + axis * 62.0 + Vector2(randf_range(-2, 2), -2), "age": 0.0})
 				_puff_t = 0.18
 			if _on_tartar and _hit_t <= 0.0:
 				_spawn_bit(_tip, 0)
