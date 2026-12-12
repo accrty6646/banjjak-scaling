@@ -60,13 +60,29 @@ func _run() -> void:
 	_check(g._removed_work > work_before, "helper did not scrape")
 	# 스케일러 강화 배율
 	gs.levels["scaler"] = 5
-	_check(is_equal_approx(gs.scrape_mult(), 2.0), "scrape_mult=%f" % gs.scrape_mult())
+	_check(is_equal_approx(gs.scrape_mult(), 4.0), "scrape_mult=%f" % gs.scrape_mult())
+	# 비버테일 팁 없음
+	g._toggle_tip()
+	_check(g.tip_id == "universal", "tip changed to %s" % g.tip_id)
+	# 하루 길이: 기본 60초, 진료 시간 연장으로 늘어남, 최대 레벨
+	_check(is_equal_approx(gs.day_length(), 60.0), "day_length=%f" % gs.day_length())
+	gs.levels["hours"] = 12
+	_check(is_equal_approx(gs.day_length(), 180.0), "day_length max=%f" % gs.day_length())
+	gs.coins = 999999999
+	_check(gs.is_maxed("hours") and not gs.can_buy("hours") and not gs.buy("hours"), "hours max not enforced")
+	gs.coins = 0
+	gs.levels["hours"] = 0
 	gs.levels["scaler"] = 0
 	gs.levels["helper"] = 0
 	# 하루 끝 → 정산
 	var today: int = g.today_earned
-	g._time_left = 0.0
-	g._end_round()
+	# F2 로 하루 끝 (실제 키 입력으로)
+	var key := InputEventKey.new()
+	key.keycode = KEY_F2
+	key.pressed = true
+	Input.parse_input_event(key)
+	Input.flush_buffered_events()
+	await process_frame
 	await process_frame
 	_check(main.settling, "not settling")
 	_check(gs.coins == today, "coins after settle %d vs %d" % [gs.coins, today])

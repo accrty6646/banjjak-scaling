@@ -50,13 +50,19 @@ func cost(id: String) -> int:
 	return int(floor(float(u.base_cost) * pow(float(u.growth), level(id))))
 
 
+## 최대 레벨이 있는 업그레이드(진료 시간 연장)는 끝까지 사면 더 못 삼
+func is_maxed(id: String) -> bool:
+	var u := get_upgrade(id)
+	return u.has("max_level") and level(id) >= int(u.max_level)
+
+
 func can_buy(id: String) -> bool:
-	return coins >= cost(id)
+	return not is_maxed(id) and coins >= cost(id)
 
 
 func buy(id: String) -> bool:
 	var c := cost(id)
-	if coins < c:
+	if is_maxed(id) or coins < c:
 		return false
 	coins -= c
 	levels[id] = level(id) + 1
@@ -66,7 +72,12 @@ func buy(id: String) -> bool:
 
 ## 스케일러 강화: 깎는 속도 배율 (1 + 레벨 × 0.2)
 func scrape_mult() -> float:
-	return 1.0 + level("scaler") * float(get_upgrade("scaler").get("effect", 0.2))
+	return float(balance.get("base_scrape_mult", 1.0)) * (1.0 + level("scaler") * float(get_upgrade("scaler").get("effect", 0.2)))
+
+
+## 하루 진료 시간(초): 기본 + 진료 시간 연장 레벨 × 10초
+func day_length() -> float:
+	return float(balance.get("day_length_sec", 60)) + level("hours") * float(get_upgrade("hours").get("effect", 0))
 
 
 ## 정밀 팁: 이빨 하나를 다 깎았을 때 보너스가 2배가 될 확률

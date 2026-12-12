@@ -43,7 +43,7 @@ func _ready() -> void:
 
 ## 하루 시작: 첫 환자는 3-2-1 카운트다운과 함께
 func start_day() -> void:
-	day_length = float(GameState.balance.get("day_length_sec", 180))
+	day_length = GameState.day_length()
 	level_id = String(GameState.balance.get("level", "easy"))
 	today_earned = 0
 	patients_today = 0
@@ -240,6 +240,15 @@ func _draw_helper_tool() -> void:
 	if tex == null:
 		return
 	_blit(key, p + Vector2(30, -12) * 0.6, Vector2(0.6, 0.6), Color(1, 1, 1, 0.7), SCALER_ANGLE)
+
+
+## 비버테일 팁은 처음엔 없음 (나중에 아이템으로 넣을 수 있게 원본 코드는 그대로 둠). 팁 버튼도 숨김
+func _toggle_tip() -> void:
+	pass
+
+
+func _tip_button_rect() -> Rect2:
+	return Rect2(-100, -100, 0, 0)
 
 
 ## 원본의 Esc(포기) 대신 아무것도 안 함. 나머지 입력(면 뒤집기, 팁 바꾸기)은 그대로

@@ -11,9 +11,12 @@ SETTLE_WALLET,보유 코인: %s,Coins: %s
 SETTLE_NEXT,다음 날 진료 시작,Start next day
 UPG_SCALER,스케일러 강화,Sharper scaler
 UPG_SCALER_DESC,깎는 속도 +20%,Scraping speed +20%
-UPG_TIP,정밀 팁,Precision tip
+UPG_TIP,꼼꼼한 마무리,Careful finish
 UPG_TIP_DESC,이빨 보너스 2배 확률 +2%,Double tooth bonus chance +2%
+UPG_HOURS,진료 시간 연장,Longer hours
+UPG_HOURS_DESC,하루 진료 시간 +10초,Workday +10 seconds
 UPG_HELPER,동물보건사 고용,Hire a vet tech
 UPG_HELPER_DESC,자동으로 치석을 깎음,Scrapes tartar automatically
+UPG_MAX,최대,Max
 UPG_LEVEL,Lv.%d,Lv.%d
 UPG_BUY,%s 코인,%s coins

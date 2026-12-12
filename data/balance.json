@@ -1,5 +1,5 @@
 {
-  "day_length_sec": 180,
+  "day_length_sec": 60,
   "level": "easy",
   "coin_per_work": 2.0,
   "tooth_bonus": 2,
@@ -8,8 +8,39 @@
   "helper_speed": 0.25,
   "next_patient_delay_sec": 1.2,
   "upgrades": [
-    { "id": "scaler",  "name_key": "UPG_SCALER",  "desc_key": "UPG_SCALER_DESC",  "base_cost": 10,  "growth": 1.15, "effect": 0.2 },
-    { "id": "tip",     "name_key": "UPG_TIP",     "desc_key": "UPG_TIP_DESC",     "base_cost": 50,  "growth": 1.2,  "effect": 0.02 },
-    { "id": "helper",  "name_key": "UPG_HELPER",  "desc_key": "UPG_HELPER_DESC",  "base_cost": 100, "growth": 1.15, "effect": 1 }
-  ]
+    {
+      "id": "scaler",
+      "name_key": "UPG_SCALER",
+      "desc_key": "UPG_SCALER_DESC",
+      "base_cost": 10,
+      "growth": 1.15,
+      "effect": 0.2
+    },
+    {
+      "id": "hours",
+      "name_key": "UPG_HOURS",
+      "desc_key": "UPG_HOURS_DESC",
+      "base_cost": 20,
+      "growth": 1.35,
+      "effect": 10,
+      "max_level": 12
+    },
+    {
+      "id": "tip",
+      "name_key": "UPG_TIP",
+      "desc_key": "UPG_TIP_DESC",
+      "base_cost": 50,
+      "growth": 1.2,
+      "effect": 0.02
+    },
+    {
+      "id": "helper",
+      "name_key": "UPG_HELPER",
+      "desc_key": "UPG_HELPER_DESC",
+      "base_cost": 100,
+      "growth": 1.15,
+      "effect": 1
+    }
+  ],
+  "base_scrape_mult": 2.0
 }

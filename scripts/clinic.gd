@@ -28,8 +28,10 @@ func _ready() -> void:
 	game.start_day()
 
 
-func _unhandled_input(event: InputEvent) -> void:
+## 미니게임이 키 입력을 모두 처리됨으로 표시하므로 _input 에서 먼저 받음
+func _input(event: InputEvent) -> void:
 	if not settling and event.is_action_pressed("debug_end_day"):
+		get_viewport().set_input_as_handled()
 		game._time_left = 0.0
 		game._end_round()
 
@@ -123,7 +125,8 @@ func _upgrade_row(id: String) -> HBoxContainer:
 	var desc := _label(tr(u.desc_key), 10, COL_SUB)
 	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(desc)
-	var buy := _button(tr("UPG_BUY") % GameState.format_number(GameState.cost(id)), 11)
+	var buy_text := tr("UPG_MAX") if GameState.is_maxed(id) else tr("UPG_BUY") % GameState.format_number(GameState.cost(id))
+	var buy := _button(buy_text, 11)
 	buy.custom_minimum_size = Vector2(80, 0)
 	buy.disabled = not GameState.can_buy(id)
 	buy.pressed.connect(func():
