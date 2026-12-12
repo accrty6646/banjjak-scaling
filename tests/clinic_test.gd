@@ -95,13 +95,25 @@ func _run() -> void:
 	gs.levels["helper"] = 0
 	# 하루 끝 → 정산
 	var today: int = g.today_earned
-	# F2 로 하루 끝 (실제 키 입력으로)
+	# F2 로 치트 창 열기 (실제 키 입력으로) → 게임 멈춤 → 치트로 하루 끝
 	var key := InputEventKey.new()
 	key.keycode = KEY_F2
 	key.pressed = true
 	Input.parse_input_event(key)
 	Input.flush_buffered_events()
 	await process_frame
+	_check(main.cheat.visible and paused, "cheat panel not open/paused")
+	var t_paused: float = g._time_left
+	await create_timer(0.3).timeout
+	_check(is_equal_approx(g._time_left, t_paused), "time moved while cheat open")
+	main.cheat._add_coins(1000)
+	_check(gs.coins == 1000, "cheat coins")
+	gs.coins = 0
+	main.cheat._set_level("tool", 99)
+	_check(gs.level("tool") == 3, "cheat level clamp")
+	main.cheat._set_level("tool", 0)
+	main.cheat._end_day()
+	_check(not main.cheat.visible and not paused, "cheat not closed")
 	await process_frame
 	_check(main.settling, "not settling")
 	_check(gs.coins == today, "coins after settle %d vs %d" % [gs.coins, today])

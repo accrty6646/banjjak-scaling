@@ -1,0 +1,186 @@
+extends CanvasLayer
+## 테스트용 치트 창. F2 로 열고 닫음. 열려 있는 동안 게임은 멈춤.
+## 개발 빌드(에디터 실행, 디버그 내보내기)에서만 열림. 출시용 빌드에서는 열리지 않음.
+
+const COL_NAVY := Color("1f2233")
+const COL_PANEL := Color("2c3350")
+const COL_TEXT := Color("f4f6fb")
+const COL_SUB := Color("c9d3e6")
+const COL_MINT := Color("a9dcc9")
+const COL_YELLOW := Color("f2d16b")
+const COL_RED := Color("e07a7a")
+const SPEEDS := [1.0, 2.0, 4.0, 8.0]
+
+var clinic: Node                     # scripts/clinic.gd
+var _box: VBoxContainer
+var _speed_i := 0
+
+
+func _ready() -> void:
+	layer = 60
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.06, 0.7)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COL_PANEL
+	sb.border_color = COL_RED
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(8)
+	panel.add_theme_stylebox_override("panel", sb)
+	panel.position = Vector2(70, 8)
+	panel.custom_minimum_size = Vector2(500, 0)
+	add_child(panel)
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 3)
+	panel.add_child(_box)
+	visible = false
+
+
+func can_open() -> bool:
+	return OS.is_debug_build()
+
+
+func toggle() -> void:
+	if not visible and not can_open():
+		return
+	visible = not visible
+	get_tree().paused = visible
+	if visible:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		refresh()
+
+
+func refresh() -> void:
+	for c in _box.get_children():
+		c.queue_free()
+	var game: ClinicScaling = clinic.game
+	_box.add_child(_label("치트 창 (F2로 닫기)   보유 %s · 오늘 +%s · %d일차" % [
+			GameState.format_number(GameState.coins), GameState.format_number(game.today_earned), GameState.day], 12, COL_YELLOW))
+
+	_box.add_child(_row("코인", [
+		["+100", func(): _add_coins(100)],
+		["+1,000", func(): _add_coins(1000)],
+		["+10만", func(): _add_coins(100000)],
+		["+1억", func(): _add_coins(100000000)],
+		["0으로", func(): GameState.coins = 0; _changed()],
+	]))
+	_box.add_child(_row("하루", [
+		["하루 종료", _end_day],
+		["환자 즉시 완료", func(): toggle(); game.cheat_clear_patient()],
+		["시간 멈춤: %s" % ("켬" if game.time_frozen else "끔"), func(): game.time_frozen = not game.time_frozen; refresh()],
+		["일차 +1", func(): GameState.day += 1; _changed()],
+	]))
+	_box.add_child(_row("게임 속도", [
+		["×%s" % str(SPEEDS[_speed_i]).trim_suffix(".0"), func():
+			_speed_i = (_speed_i + 1) % SPEEDS.size()
+			Engine.time_scale = SPEEDS[_speed_i]
+			refresh()],
+	]))
+	_box.add_child(HSeparator.new())
+	_box.add_child(_row("업그레이드 전체", [
+		["모두 +1", func(): _all_levels(1)],
+		["모두 최대(10)", func(): _all_levels(999)],
+		["모두 0", func(): _all_levels(-999)],
+	]))
+	for id in GameState.upgrade_ids():
+		var u := GameState.get_upgrade(id)
+		var max_lv := int(u.get("max_level", 10))
+		_box.add_child(_row("%s  Lv.%d" % [tr(u.name_key), GameState.level(id)], [
+			["-1", func(): _set_level(id, GameState.level(id) - 1)],
+			["+1", func(): _set_level(id, GameState.level(id) + 1)],
+			["+10", func(): _set_level(id, GameState.level(id) + 10)],
+			["최대" if u.has("max_level") else "0", func(): _set_level(id, max_lv if u.has("max_level") else 0)],
+		]))
+	_box.add_child(HSeparator.new())
+	_box.add_child(_row("저장", [
+		["저장 초기화 (처음부터)", _reset],
+	]))
+	(_box.get_parent() as Control).reset_size()
+
+
+func _add_coins(n: int) -> void:
+	GameState.coins += n
+	_changed()
+
+
+func _set_level(id: String, lv: int) -> void:
+	var u := GameState.get_upgrade(id)
+	var top := int(u.get("max_level", 1000000))
+	GameState.levels[id] = clampi(lv, 0, top)
+	_changed()
+
+
+## 최대가 정해지지 않은 업그레이드는 "모두 최대"일 때 10으로 맞춤
+func _all_levels(step: int) -> void:
+	for id in GameState.upgrade_ids():
+		var u := GameState.get_upgrade(id)
+		if step >= 999:
+			_set_level(id, int(u.get("max_level", 10)))
+		else:
+			_set_level(id, GameState.level(id) + step)
+
+
+func _end_day() -> void:
+	toggle()
+	clinic.game.cheat_end_day()
+
+
+func _reset() -> void:
+	GameState.reset_save()
+	Engine.time_scale = 1.0
+	_speed_i = 0
+	toggle()
+	clinic.restart_from_scratch()
+
+
+## 값이 바뀌면 저장하고, 정산 화면이 떠 있으면 그것도 새로 그림
+func _changed() -> void:
+	GameState.save_game()
+	if clinic.settling:
+		clinic._show_settlement()
+	refresh()
+
+
+func _row(title: String, buttons: Array) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	var l := _label(title, 10, COL_TEXT)
+	l.custom_minimum_size = Vector2(150, 0)
+	row.add_child(l)
+	for b in buttons:
+		var btn := _button(String(b[0]))
+		btn.pressed.connect(b[1])
+		row.add_child(btn)
+	return row
+
+
+func _label(text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	return l
+
+
+func _button(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", 10)
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = COL_NAVY
+	normal.set_corner_radius_all(3)
+	normal.set_content_margin_all(2)
+	normal.content_margin_left = 6
+	normal.content_margin_right = 6
+	var hover := normal.duplicate()
+	hover.bg_color = COL_MINT
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", hover)
+	b.add_theme_color_override("font_color", COL_TEXT)
+	b.add_theme_color_override("font_hover_color", COL_NAVY)
+	return b

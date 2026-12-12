@@ -27,6 +27,7 @@ var patient := "puppy"
 
 var _queue: Array[String] = []
 var _walkers: Array = []               # 치료 끝나고 걸어 나가는 동물 {sp, x, t}
+var time_frozen := false              # 치트: 하루 시간 멈춤
 var _coin_acc := 0.0
 var _patient_coins := 0.0              # 지금 환자에게 번 코인 (의료 보험 계산용)
 var _next_delay := -1.0
@@ -161,12 +162,16 @@ func _end_round() -> void:
 
 
 func _process(delta: float) -> void:
+	var keep_time := _time_left
 	super._process(delta)
+	if time_frozen and _running:
+		_time_left = keep_time
 	if not visible:
 		return
 	# 환자 사이에도 하루 시간은 흐름
 	if _next_delay >= 0.0:
-		_time_left -= delta
+		if not time_frozen:
+			_time_left -= delta
 		_next_delay -= delta
 		if _time_left <= 0.0:
 			_time_left = 0.0
@@ -264,3 +269,27 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	super._unhandled_input(event)
+
+
+# --- 치트 (F2 창에서 부름) ------------------------------------------------------
+
+## 지금 환자의 치석을 두 면 모두 한 번에 깎음 (코인도 깎은 만큼 들어옴)
+func cheat_clear_patient() -> void:
+	if not _running:
+		return
+	_counting = 0.0
+	for s in 2:
+		_side = s
+		var guard := 0
+		while not (_cells[s] as Dictionary).is_empty() and guard < 5000:
+			var c: Vector2i = (_cells[s] as Dictionary).keys()[0]
+			_scrape(Vector2(c * CELL) + Vector2(1.5, 1.5), 0.5)
+			guard += 1
+
+
+func cheat_end_day() -> void:
+	if not visible or (not _running and _next_delay < 0.0):
+		return
+	_next_delay = -1.0
+	_time_left = 0.0
+	_end_round()

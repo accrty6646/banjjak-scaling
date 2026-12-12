@@ -1,7 +1,7 @@
 extends Node
 ## 메인 씬: 하루 진료(ClinicScaling) → 하루 정산(업그레이드 구매) → 다음 날 반복.
 ## 하루 동안 번 코인은 정산 때 보유 코인으로 들어오고, 업그레이드는 정산 화면에서만 산다.
-## 테스트용: F2 를 누르면 하루가 바로 끝남.
+## 테스트용: F2 를 누르면 치트 창이 열림 (scripts/cheat_panel.gd).
 
 const COL_NAVY := Color("1f2233")
 const COL_PANEL := Color("2c3350")
@@ -13,6 +13,7 @@ const COL_YELLOW := Color("f2d16b")
 var game: ClinicScaling
 var settling := false
 
+var cheat: CanvasLayer
 var _layer: CanvasLayer
 var _panel: PanelContainer
 var _box: VBoxContainer
@@ -20,20 +21,24 @@ var _box: VBoxContainer
 
 func _ready() -> void:
 	RenderingServer.set_default_clear_color(COL_NAVY)
+	process_mode = Node.PROCESS_MODE_ALWAYS     # 치트 창으로 멈춰도 F2 를 받게
 	game = ClinicScaling.new()
+	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(game)
 	game.day_finished.connect(_on_day_finished)
 	_build_settlement()
+	cheat = preload("res://scripts/cheat_panel.gd").new()
+	cheat.clinic = self
+	add_child(cheat)
 	await get_tree().process_frame
 	game.start_day()
 
 
 ## 미니게임이 키 입력을 모두 처리됨으로 표시하므로 _input 에서 먼저 받음
 func _input(event: InputEvent) -> void:
-	if not settling and event.is_action_pressed("debug_end_day"):
+	if event.is_action_pressed("cheat_menu"):
 		get_viewport().set_input_as_handled()
-		game._time_left = 0.0
-		game._end_round()
+		cheat.toggle()
 
 
 func _on_day_finished() -> void:
@@ -142,6 +147,13 @@ func _upgrade_row(id: String) -> HBoxContainer:
 func _on_next_day() -> void:
 	Sfx.play("menu_select")
 	GameState.start_next_day()
+	_layer.visible = false
+	settling = false
+	game.start_day()
+
+
+## 치트의 저장 초기화: 정산 화면을 닫고 1일차부터 다시
+func restart_from_scratch() -> void:
 	_layer.visible = false
 	settling = false
 	game.start_day()
