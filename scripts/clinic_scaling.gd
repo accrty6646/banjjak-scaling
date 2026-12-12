@@ -420,6 +420,8 @@ func current_tool() -> String:
 func _update_tool_sound(delta: float) -> void:
 	var tool := current_tool()
 	_scrape_sfx_t -= delta
+	# 원본은 누르고 있는 동안 매 프레임 진동음을 켜므로, 수동일 때는 아예 소리를 꺼 둠 (짧게 새는 소리 방지)
+	_buzz.volume_db = -80.0 if tool == "manual" else -14.0
 	if tool == "manual":
 		if _buzz.playing:
 			_buzz.stop()
