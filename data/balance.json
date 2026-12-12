@@ -1,5 +1,5 @@
 {
-  "day_length_sec": 60,
+  "day_length_sec": 30,
   "level": "easy",
   "coin_per_work": 2.0,
   "tooth_bonus": 2,
@@ -23,7 +23,7 @@
       "base_cost": 20,
       "growth": 1.35,
       "effect": 10,
-      "max_level": 12
+      "max_level": 15
     },
     {
       "id": "tip",

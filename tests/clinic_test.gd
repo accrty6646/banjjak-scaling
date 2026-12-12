@@ -65,8 +65,8 @@ func _run() -> void:
 	g._toggle_tip()
 	_check(g.tip_id == "universal", "tip changed to %s" % g.tip_id)
 	# 하루 길이: 기본 60초, 진료 시간 연장으로 늘어남, 최대 레벨
-	_check(is_equal_approx(gs.day_length(), 60.0), "day_length=%f" % gs.day_length())
-	gs.levels["hours"] = 12
+	_check(is_equal_approx(gs.day_length(), 30.0), "day_length=%f" % gs.day_length())
+	gs.levels["hours"] = 15
 	_check(is_equal_approx(gs.day_length(), 180.0), "day_length max=%f" % gs.day_length())
 	gs.coins = 999999999
 	_check(gs.is_maxed("hours") and not gs.can_buy("hours") and not gs.buy("hours"), "hours max not enforced")
