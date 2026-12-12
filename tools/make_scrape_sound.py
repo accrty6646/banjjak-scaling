@@ -121,6 +121,32 @@ def make_pencil_clear(dur, grain_center, density, seed, soft=False):
     return x / (np.abs(x).max() + 1e-9) * 0.85
 
 
+def make_fountain(dur, nib_hz, slip_rate, seed, broad=False):
+    """만년필을 귀 가까이서 듣는 소리: 금속 펜촉이 종이 위에서 아주 잘게 걸렸다 미끄러지며(stick-slip)
+    펜촉이 살짝 울리는 '스릭'(좁은 대역) + 잉크로 젖어 부드러운 종이 마찰 + 가까이 들어서 생기는 따뜻한 저음."""
+    rng = np.random.default_rng(seed)
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    speed = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 0.5
+    # stick-slip 충격: 속도가 빠를수록 촘촘
+    imp = np.zeros(n)
+    pos = 0.002
+    while pos < dur:
+        i = int(pos * SR)
+        v = speed[min(i, n - 1)]
+        imp[i] += rng.uniform(0.4, 1.0) * (0.4 + 0.6 * v)
+        pos += 1.0 / (slip_rate * (0.4 + 0.8 * v) * rng.uniform(0.7, 1.3))
+    nib = bandpass(imp, nib_hz, nib_hz * (0.12 if not broad else 0.2))          # 펜촉 울림 (스릭)
+    nib2 = bandpass(imp, nib_hz * 1.9, nib_hz * 0.25)                            # 배음
+    paper = bandpass(rng.normal(0, 1, n), 5200 if not broad else 3800, 2500) * speed   # 젖은 종이 마찰
+    warm = bandpass(rng.normal(0, 1, n) * speed, 260, 120)                       # 가까이서 듣는 저음
+    x = nib / (np.abs(nib).max() + 1e-9) + nib2 / (np.abs(nib2).max() + 1e-9) * 0.35 \
+        + paper / (np.abs(paper).max() + 1e-9) * 0.35 + warm / (np.abs(warm).max() + 1e-9) * (0.35 if broad else 0.25)
+    x *= np.minimum(1, t / 0.004) * (0.9 + 0.1 * np.sin(2 * np.pi * 17 * t))
+    x = np.tanh(x / (np.abs(x).max() + 1e-9) * 1.3)
+    return x / (np.abs(x).max() + 1e-9) * 0.85
+
+
 def save(path, x):
     w = wave.open(path, "wb")
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
@@ -151,6 +177,8 @@ if __name__ == "__main__":
     C1 = make_pencil_clear(0.26, 4000, 2600, 41)              # 연필 HB 선명
     C2 = make_pencil_clear(0.28, 2700, 2000, 42, soft=True)   # 연필 4B 선명
     for name, x in (("peel1", P1), ("peel2", P2), ("peel3", P3), ("pencil1", W1), ("pencil2", W2),
-                    ("pencil1_clear", C1), ("pencil2_clear", C2)):
+                    ("pencil1_clear", C1), ("pencil2_clear", C2),
+                    ("fountain1", make_fountain(0.27, 3100, 650, 51)),              # 가는 펜촉 (F)
+                    ("fountain2", make_fountain(0.29, 2300, 480, 52, broad=True))): # 굵은 펜촉 (M)
         save(d + "/%s.wav" % name, x)
         demo(x, d + "/%s_2sec.wav" % name)
