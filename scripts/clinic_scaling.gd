@@ -38,6 +38,16 @@ var patients_today := 0
 var patient := "puppy"
 
 var _queue: Array[String] = []
+## 치트: 고른 동물/치석 단계 (빈 값/0 = 평소처럼 무작위·기본)
+var cheat_species := ""
+var cheat_tartar := 0
+## 치석 단계: 이빨 수와 이빨마다 작업량 (작업량이 클수록 단단하고 진한 색)
+const TARTAR_STAGES := {
+	1: {"name": "1단계 가벼움", "teeth": 3, "work": 0.6},
+	2: {"name": "2단계 보통", "teeth": 5, "work": 1.0},
+	3: {"name": "3단계 많음", "teeth": 8, "work": 1.6},
+	4: {"name": "4단계 심함", "teeth": 10, "work": 2.6},
+}
 var _walkers: Array = []               # 치료 끝나고 걸어 나가는 동물 {sp, x, t}
 const WALLET_POS := Vector2(600, 316)  # 코인이 날아가 닿는 곳 (오른쪽 아래 "오늘 +N")
 const COIN_POP_TIME := 0.3             # 튀어 오르는 시간
@@ -115,6 +125,8 @@ func start_day() -> void:
 
 func _next_patient(first := false) -> void:
 	patient = _queue.pop_front()
+	if cheat_species != "":
+		patient = cheat_species
 	_queue.append(SPECIES.pick_random())
 	species = "cat" if patient == "cat" else "dog"
 	var keep_time := _time_left
@@ -128,10 +140,20 @@ func _next_patient(first := false) -> void:
 	_patient_coins = 0.0
 
 
+## 치석은 원본 _setup_round 안에서 만들어지므로, 만들기 직전에 치트 치석 단계를 끼워 넣음
+func _generate_tartar(s: int, rng: RandomNumberGenerator) -> void:
+	if TARTAR_STAGES.has(cheat_tartar):
+		_level = _level.duplicate()
+		_level["teeth"] = TARTAR_STAGES[cheat_tartar]["teeth"]
+		_level["work"] = TARTAR_STAGES[cheat_tartar]["work"]
+	super._generate_tartar(s, rng)
+
+
 func _setup_round() -> void:
 	super._setup_round()
 	_level = _level.duplicate()
 	_level["time"] = day_length            # 시간 막대 = 하루 길이
+
 	_tooth_limit = INF                     # 이빨 손상 없음
 	_margin_limit = INF                    # 치은 경계 염증 없음
 
@@ -429,6 +451,16 @@ func cheat_clear_patient() -> void:
 			var c: Vector2i = (_cells[s] as Dictionary).keys()[0]
 			_scrape(Vector2(c * CELL) + Vector2(1.5, 1.5), 0.5)
 			guard += 1
+
+
+## 고른 동물·치석으로 지금 환자를 바로 바꿈 (환자 사이 대기 중이면 바로 다음 환자를 부름)
+func cheat_restart_patient() -> void:
+	if not visible or (not _running and _next_delay < 0.0):
+		return                                 # 정산 중: 다음 날 첫 환자부터 적용
+	_queue.push_front(cheat_species if cheat_species != "" else patient)
+	var keep_counting := _counting
+	_next_patient()
+	_counting = keep_counting
 
 
 func cheat_end_day() -> void:

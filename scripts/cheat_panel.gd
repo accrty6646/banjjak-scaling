@@ -29,13 +29,13 @@ func _ready() -> void:
 	sb.border_color = COL_RED
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(4)
-	sb.set_content_margin_all(8)
+	sb.set_content_margin_all(6)
 	panel.add_theme_stylebox_override("panel", sb)
-	panel.position = Vector2(70, 8)
+	panel.position = Vector2(70, 4)
 	panel.custom_minimum_size = Vector2(500, 0)
 	add_child(panel)
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 3)
+	_box.add_theme_constant_override("separation", 1)
 	panel.add_child(_box)
 	visible = false
 
@@ -81,6 +81,17 @@ func refresh() -> void:
 			refresh()],
 	]))
 	_box.add_child(HSeparator.new())
+	var sp_buttons := [["무작위%s" % (" ✓" if game.cheat_species == "" else ""), func(): _pick_species("")]]
+	for sp in ClinicScaling.SPECIES:
+		sp_buttons.append([String(ClinicScaling.SPECIES_NAMES[sp]) + (" ✓" if game.cheat_species == sp else ""),
+				func(): _pick_species(sp)])
+	_box.add_child(_row("동물 (지금 환자: %s)" % ClinicScaling.SPECIES_NAMES.get(game.patient, ""), sp_buttons))
+	var st_buttons := [["기본%s" % (" ✓" if game.cheat_tartar == 0 else ""), func(): _pick_tartar(0)]]
+	for st in ClinicScaling.TARTAR_STAGES:
+		st_buttons.append([String(ClinicScaling.TARTAR_STAGES[st]["name"]) + (" ✓" if game.cheat_tartar == st else ""),
+				func(): _pick_tartar(st)])
+	_box.add_child(_row("치석", st_buttons))
+	_box.add_child(HSeparator.new())
 	_box.add_child(_row("업그레이드 전체", [
 		["모두 +1", func(): _all_levels(1)],
 		["모두 최대(10)", func(): _all_levels(999)],
@@ -122,6 +133,20 @@ func _all_levels(step: int) -> void:
 			_set_level(id, int(u.get("max_level", 10)))
 		else:
 			_set_level(id, GameState.level(id) + step)
+
+
+## 동물/치석을 고르면 지금 환자가 바로 바뀌고, 다음 환자들도 계속 그렇게 나옴 (무작위/기본으로 되돌림)
+func _pick_species(sp: String) -> void:
+	clinic.game.cheat_species = sp
+	if sp != "":
+		clinic.game.cheat_restart_patient()
+	refresh()
+
+
+func _pick_tartar(st: int) -> void:
+	clinic.game.cheat_tartar = st
+	clinic.game.cheat_restart_patient()
+	refresh()
 
 
 func _end_day() -> void:
@@ -173,7 +198,7 @@ func _button(text: String) -> Button:
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = COL_NAVY
 	normal.set_corner_radius_all(3)
-	normal.set_content_margin_all(2)
+	normal.set_content_margin_all(1)
 	normal.content_margin_left = 6
 	normal.content_margin_right = 6
 	var hover := normal.duplicate()

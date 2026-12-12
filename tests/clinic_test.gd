@@ -112,6 +112,16 @@ func _run() -> void:
 	main.cheat._set_level("tool", 99)
 	_check(gs.level("tool") == 3, "cheat level clamp")
 	main.cheat._set_level("tool", 0)
+	# 동물/치석 고르기
+	main.cheat._pick_species("husky")
+	_check(g.patient == "husky" and g.species == "dog", "cheat species=%s" % g.patient)
+	main.cheat._pick_tartar(4)
+	_check((g._blob_left[0] as Dictionary).size() == mini(10, g._level["teeth"]) and g._level["work"] > 2.0, "cheat tartar stage 4")
+	main.cheat._pick_tartar(1)
+	_check((g._blob_left[0] as Dictionary).size() <= 3 and g.patient == "husky", "cheat tartar stage 1")
+	main.cheat._pick_species("")
+	main.cheat._pick_tartar(0)
+	_check(g.cheat_species == "" and g.cheat_tartar == 0, "cheat reset")
 	main.cheat._end_day()
 	_check(not main.cheat.visible and not paused, "cheat not closed")
 	await process_frame
