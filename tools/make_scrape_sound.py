@@ -1,7 +1,7 @@
 """수동 스케일러 긁는 소리 만들기 (사과 깎는 소리 느낌).
 실행: python3 tools/make_scrape_sound.py <저장 폴더>
 칼이 껍질을 미끄러지는 '스윽' (중간 톤 잡음) + 과육 섬유가 끊기는 촘촘한 '사각' 알갱이 + 살짝 촉촉한 물기.
-게임은 apple1 -> assets/audio/sfx_scrape.wav, 조금 더 낮고 굵은 apple2 -> sfx_scrape_b.wav."""
+게임은 peel1 -> assets/audio/sfx_scrape.wav (peel2, peel3, apple1, apple2 는 비교용)."""
 import numpy as np, wave, sys
 
 SR = 44100
@@ -42,6 +42,35 @@ def make(dur, center, crackle_rate, seed):
     return x / (np.abs(x).max() + 1e-9) * 0.8
 
 
+def make_peel(dur, center, stick_hz, density, seed):
+    """껍질 벗기기: 칼이 걸렸다(stick) 미끄러졌다(slip)를 빠르게 반복.
+    미끄러질 때마다 섬유가 우두둑 끊기는 짧은 알갱이가 몰려서 남 → '사각사각'."""
+    rng = np.random.default_rng(seed)
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    pos = 0.0
+    while pos < dur:
+        # 한 번 미끄러짐: 3~9ms 동안 알갱이 여러 개
+        slip = rng.uniform(0.003, 0.009)
+        amp = rng.uniform(0.5, 1.0)
+        k = int(density * slip)
+        for _ in range(max(1, k)):
+            i = int((pos + rng.uniform(0, slip)) * SR)
+            g = int(SR * rng.uniform(0.0004, 0.0016))
+            if i + g >= n:
+                continue
+            out[i:i + g] += rng.normal(0, 1, g) * np.hanning(g) * amp * rng.uniform(0.3, 1.0)
+        pos += 1.0 / (stick_hz * rng.uniform(0.7, 1.3))
+    crisp = bandpass(out, center, center * 0.6)
+    body = bandpass(out, center * 0.4, center * 0.25) * 0.6      # 과육의 아삭한 몸통
+    hiss = bandpass(rng.normal(0, 1, n), center * 1.8, center) * 0.08   # 칼날이 스치는 바람
+    x = crisp / (np.abs(crisp).max() + 1e-9) + body / (np.abs(body).max() + 1e-9) * 0.5 + hiss / (np.abs(hiss).max() + 1e-9) * 0.2
+    env = np.minimum(1, t / 0.008) * (0.8 + 0.2 * np.sin(np.pi * t / dur)) * np.where(t < dur * 0.85, 1.0, np.maximum(0, 1 - (t - dur * 0.85) / (dur * 0.15)))
+    x *= env
+    return x / (np.abs(x).max() + 1e-9) * 0.8
+
+
 def save(path, x):
     w = wave.open(path, "wb")
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
@@ -64,3 +93,9 @@ if __name__ == "__main__":
     A2 = make(0.28, 1700, 420, 5)    # 조금 더 낮고 굵게
     save(d + "/apple1.wav", A1); save(d + "/apple2.wav", A2)
     demo(A1, d + "/apple1_2sec.wav"); demo(A2, d + "/apple2_2sec.wav")
+    P1 = make_peel(0.30, 3800, 70, 1800, 21)   # 껍질 벗기기: 사각사각 (게임에서 씀)
+    P2 = make_peel(0.30, 2800, 50, 1500, 22)   # 조금 더 낮고 아삭하게
+    P3 = make_peel(0.30, 4500, 95, 2200, 23)   # 더 잘고 빠르게
+    for name, x in (("peel1", P1), ("peel2", P2), ("peel3", P3)):
+        save(d + "/%s.wav" % name, x)
+        demo(x, d + "/%s_2sec.wav" % name)
