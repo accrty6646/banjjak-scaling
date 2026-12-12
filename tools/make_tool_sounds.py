@@ -1,7 +1,7 @@
 """초음파, 레이저 작동음과 타격음 만들기 (귀가 편하도록 낮고 둥글게).
 실행: python3 tools/make_tool_sounds.py assets/audio
-  tool_ultra_loop.wav  초음파 작동음: 낮은 모터 웅~ (110Hz 바탕 + 부드러운 배음, 4kHz 위는 거의 없음), 1초 반복
-  tool_laser_loop.wav  레이저 작동음: 따뜻한 전자 험 (90Hz + 5도 위 화음 + 천천히 일렁임), 1초 반복
+  tool_ultra_loop.wav  초음파 작동음: 맑은 이이잉 (1kHz 부드러운 사인 두 개 + 5도 위 반짝임 + 잔잔한 떨림 + 낮은 받침), 2초 반복
+  tool_laser_loop.wav  레이저 작동음: 부드럽게 감기는 쉬이잉 (오르내리는 대역 잡음) + 따뜻한 화음 패드, 2초 반복
   hit_ultra_1~3.wav    초음파 타격음: '톡' (낮은 쿵 + 짧은 딸깍), 세 가지 높이
   hit_laser_1~3.wav    레이저 타격음: '퐁' 하고 터지는 부드러운 팝 + 작은 지직"""
 import sys, wave, numpy as np
@@ -56,6 +56,43 @@ def hit_laser(f0):
     y[:60] *= np.linspace(0, 1, 60)
     return y
 
+
+# --- 2판 작동음 (귀가 편하게): 2초 반복, 모든 주파수가 0.5Hz 의 배수라 끝과 처음이 이어짐 ---
+t2 = np.arange(SR * 2) / SR
+
+
+def bandsweep(noise, centers, width):
+    """잡음을 시간에 따라 움직이는 대역으로 거름 (짧은 조각마다 걸러 겹쳐 이음)"""
+    n = len(noise); hop = 2048; win = np.hanning(hop * 2)
+    out = np.zeros(n + hop * 2)
+    padded = np.concatenate([noise, noise[: hop * 2]])
+    for k, i in enumerate(range(0, n, hop)):
+        seg = padded[i:i + hop * 2] * win
+        S = np.fft.rfft(seg); f = np.fft.rfftfreq(len(seg), 1 / SR)
+        c = centers[min(i, n - 1)]
+        S *= np.exp(-((f - c) / width) ** 2)
+        out[i:i + hop * 2] += np.fft.irfft(S, len(seg))
+    out[:hop * 2] += out[n:n + hop * 2]      # 끝을 처음에 겹쳐 이음매 없앰
+    return out[:n]
+
+
+# 초음파: 맑은 '이이잉' (1,000Hz 대의 부드러운 사인 두 개가 살짝 어긋나 반짝이게) + 아주 작은 바람 + 낮은 받침
+u = (np.sin(2 * np.pi * 1000 * t2) + np.sin(2 * np.pi * 1003.5 * t2)) * 0.35
+u += np.sin(2 * np.pi * 1500 * t2 + 0.8 * np.sin(2 * np.pi * 6 * t2)) * 0.12      # 5도 위 반짝임
+u *= 0.82 + 0.18 * np.sin(2 * np.pi * 40 * t2)                                     # 잔잔한 떨림 (초음파 느낌)
+u += np.sin(2 * np.pi * 110 * t2) * 0.25 + np.sin(2 * np.pi * 220 * t2) * 0.1     # 낮은 받침
+u += bandsweep(rng.normal(0, 1, len(t2)), np.full(len(t2), 3000.0), 1200) * 0.04
+save("tool_ultra_loop", lowpass(u, 4500), 0.55)
+# 레이저: 부드럽게 감기는 '쉬이잉' (천천히 오르내리는 대역 잡음) + 따뜻한 화음 패드
+centers = 1800 + 700 * np.sin(2 * np.pi * 0.5 * t2)
+shh = bandsweep(rng.normal(0, 1, len(t2)), centers, 500)
+shh /= np.abs(shh).max() + 1e-9
+pad = (np.sin(2 * np.pi * 440 * t2 + 0.6 * np.sin(2 * np.pi * 5 * t2)) + np.sin(2 * np.pi * 441.5 * t2)
+       + 0.6 * np.sin(2 * np.pi * 660 * t2) + 0.3 * np.sin(2 * np.pi * 880 * t2 + 0.4 * np.sin(2 * np.pi * 3 * t2)))
+pad /= np.abs(pad).max() + 1e-9
+hum = np.sin(2 * np.pi * 110 * t2) * 0.5
+l2 = shh * 0.45 + pad * 0.35 * (0.85 + 0.15 * np.sin(2 * np.pi * 1 * t2)) + hum * 0.25
+save("tool_laser_loop", lowpass(l2, 5000), 0.55)
 
 for i, f0 in enumerate((180, 210, 240)):
     save("hit_ultra_%d" % (i + 1), hit_ultra(f0), 0.75)
