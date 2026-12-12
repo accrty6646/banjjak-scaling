@@ -17,19 +17,27 @@ func _run() -> void:
 	var fails := 0
 	# 첫 환자의 치석을 모두 깬다.
 	var guard := 0
-	while not t._tartars.is_empty() and guard < 500:
-		t.cursor_pos = t._tartar_pos(t._tartars[0])
-		t.scrape()
+	# 누르지 않고 움직이기만 하면 깎이지 않는다.
+	if t.is_scraping():
+		printerr("FAIL scraping without input"); fails += 1
+	# 문지르기: 치석 중심을 좌우로 오가며 문지른다.
+	while not t._tartars.is_empty() and guard < 2000:
+		var c: Vector2 = t._tartar_pos(t._tartars[0])
+		t.scrub(c + Vector2(-20, 0), c + Vector2(20, 0))
 		guard += 1
+	if guard >= 2000:
+		printerr("FAIL scrubbing never cleared tartar"); fails += 1
 	var per := int(gs.balance.coin_per_tartar)
 	var expected: int = t.total * per + int(gs.balance.finish_bonus)
 	if main.today_earned != expected:
 		printerr("FAIL today_earned=%d expected=%d" % [main.today_earned, expected]); fails += 1
 	if main.animals_today != 1:
 		printerr("FAIL animals_today=%d" % main.animals_today); fails += 1
-	# 빈 곳 클릭은 아무 일도 없다.
-	t.cursor_pos = Vector2(-500, -500)
-	t.scrape()
+	# 치석에 닿지 않는 곳을 문지르면 아무 일도 없다.
+	var earned_before: int = main.today_earned
+	t.scrub(Vector2(-500, -500), Vector2(-400, -500))
+	if main.today_earned != earned_before:
+		printerr("FAIL scrub off-target earned coins"); fails += 1
 	# 하루 끝 → 정산
 	main._end_day()
 	if gs.coins != expected:

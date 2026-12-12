@@ -20,7 +20,6 @@ var _lbl_progress: Label
 var _lbl_hint: Label
 var _progress: ProgressBar
 var _treatment: Control
-var _scrape_button: Button
 var _settle_panel: PanelContainer
 var _settle_box: VBoxContainer
 
@@ -56,12 +55,6 @@ func _build_ui() -> void:
 	_progress.show_percentage = false
 	add_child(_progress)
 
-	_scrape_button = Button.new()
-	_scrape_button.text = tr("BTN_SCRAPE")
-	_scrape_button.add_theme_font_size_override("font_size", 40)
-	_scrape_button.pressed.connect(func(): _treatment.scrape())
-	_scrape_button.visible = DisplayServer.is_touchscreen_available()
-	add_child(_scrape_button)
 
 	_settle_panel = PanelContainer.new()
 	_settle_panel.visible = false
@@ -102,8 +95,6 @@ func _layout() -> void:
 	_progress.size = Vector2(area.size.x, 24)
 	_lbl_progress.position = Vector2(area.position.x, area.end.y + 54)
 	_lbl_hint.position = Vector2(area.position.x + 20, area.end.y - 50)
-	_scrape_button.position = Vector2(s.x - 210, s.y - 260)
-	_scrape_button.size = Vector2(170, 170)
 	_settle_panel.position = Vector2(s.x / 2.0 - 450, 120)
 	_settle_panel.size = Vector2(900, 0)
 
@@ -132,9 +123,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if settling:
 		return
-	if event.is_action_pressed("scrape") and event is InputEventKey:
-		_treatment.scrape()
-	elif event.is_action_pressed("debug_end_day"):
+	if event.is_action_pressed("debug_end_day"):
 		_end_day()
 
 

@@ -1,6 +1,7 @@
 extends Control
 ## 진료 유닛 하나: 동물 입 클로즈업, 치석, 스케일러 커서.
-## 마우스(모바일은 터치 드래그)로 커서를 옮기고, 클릭(모바일은 긁기 버튼)으로 치석을 깬다.
+## 마우스 버튼(또는 스페이스)을 누른 채 움직이거나, 모바일에서 손가락을 댄 채 움직여
+## 스케일러가 치석에 닿으면 문지른 만큼 치석이 깎인다.
 ## 그림은 프로토타입용 도형이다. 본편 에셋으로 바꿀 때 _draw 만 교체하면 된다.
 
 signal coins_earned(amount: int)
@@ -14,6 +15,7 @@ const COLOR_OUTLINE := Color("b9b3a3")
 const COLOR_TARTAR_FRESH := Color("e8c34a")
 const COLOR_TARTAR_HARD := Color("9a6b2f")
 const COLOR_SCALER := Color("2f7de1")
+const SCRAPER_REACH := 8.0
 
 var active := true
 var cursor_pos := Vector2(-100, -100)
@@ -26,6 +28,8 @@ var _fragments: Array = []
 var _popups: Array = []
 var _waiting := 0.0
 var _auto_accum := 0.0
+var _touch_held := false
+var _last_pos := Vector2(-100, -100)
 
 
 func _ready() -> void:
@@ -61,6 +65,7 @@ func new_animal() -> void:
 			"hp": hp,
 			"max_hp": hp,
 			"shake": 0.0,
+			"scrub": 0.0,
 		})
 	total = _tartars.size()
 	removed = 0
@@ -83,30 +88,54 @@ func _tartar_at(p: Vector2) -> Variant:
 	return null
 
 
+func _input(event: InputEvent) -> void:
+	# 모바일: 손가락을 댄 채로 움직이면 그 자체가 문지르기다.
+	if event is InputEventScreenTouch:
+		_touch_held = event.pressed
+		cursor_pos = _to_local(event.position)
+		_last_pos = cursor_pos
+	elif event is InputEventScreenDrag:
+		cursor_pos = _to_local(event.position)
+
+
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
+	if event is InputEventMouseMotion or event is InputEventMouseButton:
 		cursor_pos = event.position
-	elif event is InputEventMouseButton:
-		cursor_pos = event.position
-		# 터치에서 흉내 낸 클릭은 무시한다. 모바일은 끌어서 옮기고 버튼으로 긁는다.
-		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
-				and event.device != InputEvent.DEVICE_ID_EMULATION:
-			scrape()
-			accept_event()
 
 
-func scrape() -> void:
+func _to_local(screen_pos: Vector2) -> Vector2:
+	return get_global_transform_with_canvas().affine_inverse() * screen_pos
+
+
+## 누르고 있는지: 마우스 왼쪽 버튼, 스페이스, 또는 화면에 댄 손가락
+func is_scraping() -> bool:
+	return _touch_held or Input.is_action_pressed("scrape")
+
+
+## 누른 채 from → to 로 움직였을 때, 그 길에 닿은 치석을 문지른 거리만큼 깎는다.
+## scrub_px_per_hit 픽셀을 문지를 때마다 치료력만큼 한 번 깎인다.
+func scrub(from: Vector2, to: Vector2) -> void:
 	if not active or _waiting > 0.0:
 		return
-	var t: Variant = _tartar_at(cursor_pos)
-	if t == null:
-		_burst(cursor_pos, Color(0.8, 0.8, 0.8), 3, 60.0)
+	var dist := from.distance_to(to)
+	if dist <= 0.0:
 		return
-	var dmg := float(GameState.click_power())
-	if randf() < GameState.crit_chance():
-		dmg *= float(GameState.balance.get("crit_multiplier", 2))
-		_popup(cursor_pos + Vector2(0, -40), "×2", Color("e0453a"))
-	_damage(t, dmg)
+	var per_hit := float(GameState.balance.get("scrub_px_per_hit", 40))
+	for t in _tartars.duplicate():
+		var center := _tartar_pos(t)
+		var closest := Geometry2D.get_closest_point_to_segment(center, from, to)
+		if closest.distance_to(center) > _tartar_radius(t) + SCRAPER_REACH:
+			continue
+		t.scrub += dist
+		if randf() < 0.35:
+			_burst(closest, Color(0.95, 0.9, 0.7), 1, 50.0)
+		while t.scrub >= per_hit and _tartars.has(t):
+			t.scrub -= per_hit
+			var dmg := float(GameState.click_power())
+			if randf() < GameState.crit_chance():
+				dmg *= float(GameState.balance.get("crit_multiplier", 2))
+				_popup(center + Vector2(0, -40), "×2", Color("e0453a"))
+			_damage(t, dmg)
 
 
 func _damage(t: Dictionary, amount: float) -> void:
@@ -131,6 +160,9 @@ func _damage(t: Dictionary, amount: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if is_scraping():
+		scrub(_last_pos, cursor_pos)
+	_last_pos = cursor_pos
 	if _waiting > 0.0:
 		_waiting -= delta
 		if _waiting <= 0.0 and active:
@@ -199,5 +231,6 @@ func _draw() -> void:
 		c.a = clampf(p.life / 0.4, 0.0, 1.0)
 		draw_string(font, p.pos, p.text, HORIZONTAL_ALIGNMENT_CENTER, -1, 40, c)
 	# 스케일러 커서: 손잡이 + 끝
+	var tip_color := COLOR_SCALER.lightened(0.35) if is_scraping() else COLOR_SCALER
 	draw_line(cursor_pos + Vector2(70, 110), cursor_pos, COLOR_SCALER, 10.0, true)
-	draw_circle(cursor_pos, 7.0, COLOR_SCALER)
+	draw_circle(cursor_pos, 9.0 if is_scraping() else 7.0, tip_color)

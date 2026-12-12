@@ -6,6 +6,7 @@
   "coin_per_tartar": 1,
   "finish_bonus": 3,
   "crit_multiplier": 2,
+  "scrub_px_per_hit": 40,
   "upgrades": [
     { "id": "scaler",  "name_key": "UPG_SCALER",  "desc_key": "UPG_SCALER_DESC",  "base_cost": 10,  "growth": 1.15, "effect": 1 },
     { "id": "tip",     "name_key": "UPG_TIP",     "desc_key": "UPG_TIP_DESC",     "base_cost": 50,  "growth": 1.2,  "effect": 0.02 },
