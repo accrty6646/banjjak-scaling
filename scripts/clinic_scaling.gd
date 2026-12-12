@@ -455,7 +455,7 @@ func _update_tool_sound(delta: float) -> void:
 		_buzz_db = randf_range(-2.0, 1.0)
 		_buzz_var_t = randf_range(0.15, 0.4)
 	_buzz_var_now = lerpf(_buzz_var_now, _buzz_var, minf(1.0, delta * 10.0))
-	_buzz.volume_db = -80.0 if tool == "manual" else -14.0 + _buzz_db
+	_buzz.volume_db = -80.0 if tool == "manual" else (-12.0 if TOOL_LOOPS.has(tool) else -14.0 + _buzz_db)
 	if tool != _buzz_tool and _buzz_streams.has(tool):
 		var was := _buzz.playing
 		_buzz.stream = _buzz_streams[tool]
@@ -487,10 +487,9 @@ func _update_tool_sound(delta: float) -> void:
 		var pitch := float(TOOL_PITCH.get(tool, 1.0)) * (1.04 if _on_tartar else 1.0)
 		if tool == "sonic":
 			pitch *= 1.0 + 0.06 * sin(_anim * 9.0)       # 웅웅 (느리게 출렁)
-		if tool == "laser":
-			# 레이저는 화음이라 높낮이가 흔들리면 음이 틀어져 들림: 치석 위 변화와 무작위 흔들림을 아주 작게
-			pitch = float(TOOL_PITCH.get(tool, 1.0)) * (1.01 if _on_tartar else 1.0)
-			_buzz.pitch_scale = lerpf(_buzz.pitch_scale, pitch * (1.0 + (_buzz_var_now - 1.0) * 0.2), minf(1.0, delta * 3.0))
+		if TOOL_LOOPS.has(tool):
+			# 초음파·레이저는 녹음한 소리를 원본 그대로 들려줌 (높낮이 변화 없음)
+			_buzz.pitch_scale = 1.0
 		else:
 			_buzz.pitch_scale = pitch * _buzz_var_now
 	_update_tool_fx(delta, tool)
