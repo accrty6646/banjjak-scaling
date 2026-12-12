@@ -11,6 +11,12 @@ const SOUNDS := {
 	"menu_select": "res://assets/audio/sfx_menu_select.wav",
 	"scaling": "res://assets/audio/sfx_scaling.wav",
 	"scrape": "res://assets/audio/sfx_scrape.wav",     # 반짝 스케일링: 수동 스케일러 긁는 소리
+	"scrape_1": "res://assets/audio/sfx_scrape_rec1.wav",   # 녹음에서 자른 6구간 (무작위로 씀)
+	"scrape_2": "res://assets/audio/sfx_scrape_rec2.wav",
+	"scrape_3": "res://assets/audio/sfx_scrape_rec3.wav",
+	"scrape_4": "res://assets/audio/sfx_scrape_rec4.wav",
+	"scrape_5": "res://assets/audio/sfx_scrape_rec5.wav",
+	"scrape_6": "res://assets/audio/sfx_scrape_rec6.wav",
 	"cpr_hit": "res://assets/audio/sfx_cpr_hit.wav",
 	"cpr_miss": "res://assets/audio/sfx_cpr_miss.wav",
 	"cpr_fail": "res://assets/audio/sfx_cpr_fail.wav",

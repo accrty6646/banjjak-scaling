@@ -49,6 +49,11 @@ var _coin_sfx_t := 0.0
 var _hint_alpha := 0.0
 var _hint_done := false
 var _scrape_sfx_t := 0.0
+var _last_scrape := 0                  # 방금 쓴 긁는 소리 번호 (같은 소리 연속 방지)
+var _buzz_var_t := 0.0                 # 진동음 무작위 변화 간격
+var _buzz_var := 1.0                   # 지금 높낮이 배율 (목표)
+var _buzz_var_now := 1.0
+var _buzz_db := 0.0
 var _hit_t := 0.0                      # 초음파 타격 간격
 var _kick := 0.0                       # 초음파 반동 (1 → 0)
 var _puffs: Array = []                 # 소닉 공기 김 {pos, age}
@@ -421,14 +426,25 @@ func _update_tool_sound(delta: float) -> void:
 	var tool := current_tool()
 	_scrape_sfx_t -= delta
 	# 원본은 누르고 있는 동안 매 프레임 진동음을 켜므로, 수동일 때는 아예 소리를 꺼 둠 (짧게 새는 소리 방지)
-	_buzz.volume_db = -80.0 if tool == "manual" else -14.0
+	# 진동음도 단조롭지 않게: 0.15~0.4초마다 높낮이(±5%)와 크기(±2dB)를 무작위로 바꾸고 부드럽게 따라감
+	_buzz_var_t -= delta
+	if _buzz_var_t <= 0.0:
+		_buzz_var = randf_range(0.95, 1.05)
+		_buzz_db = randf_range(-2.0, 1.0)
+		_buzz_var_t = randf_range(0.15, 0.4)
+	_buzz_var_now = lerpf(_buzz_var_now, _buzz_var, minf(1.0, delta * 10.0))
+	_buzz.volume_db = -80.0 if tool == "manual" else -14.0 + _buzz_db
 	if tool == "manual":
 		if _buzz.playing:
 			_buzz.stop()
 		# 한 번 당길 때마다 (긁는 순간) 긁는 소리 + 치석 부스러기
 		var ph := _manual_phase()
 		if _vibrating and _on_tartar and ph < 0.15 and _scrape_sfx_t <= 0.0:
-			Sfx.play("scrape", -6.0)
+			var pick := randi_range(1, 5)
+			if pick >= _last_scrape:
+				pick += 1                              # 1~6 중 방금 것만 빼고 무작위
+			_last_scrape = pick
+			Sfx.play("scrape_%d" % pick, -6.0 + randf_range(-1.5, 1.0))
 			for i in 2:
 				_spawn_bit(_tip, randi_range(0, 2))
 			_scrape_sfx_t = 0.8 / MANUAL_STROKES
@@ -438,7 +454,7 @@ func _update_tool_sound(delta: float) -> void:
 			pitch *= 1.0 + 0.06 * sin(_anim * 9.0)       # 웅웅 (느리게 출렁)
 		elif tool == "ultrasonic" and _on_tartar:
 			pitch *= 1.12
-		_buzz.pitch_scale = pitch
+		_buzz.pitch_scale = pitch * _buzz_var_now
 	_update_tool_fx(delta, tool)
 
 
