@@ -93,6 +93,34 @@ def make_pencil(dur, grain_center, density, seed, soft=False):
     return x / (np.abs(x).max() + 1e-9) * 0.8
 
 
+def make_pencil_clear(dur, grain_center, density, seed, soft=False):
+    """연필 소리 (선명한 판): 알갱이를 더 짧고 드물게, 크기 차이는 크게 해서 하나하나 또렷하게.
+    바탕 잡음과 낮은 몸통은 줄이고, 3~6kHz 를 살짝 올려 귀에 잘 들리게."""
+    rng = np.random.default_rng(seed)
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    grit = np.zeros(n)
+    m = int(density * dur)
+    idx = np.sort(rng.integers(0, n - 20, m))
+    for i in idx:
+        g = int(rng.integers(3, 12))
+        a = rng.uniform(0, 1) ** 3          # 대부분 작고 가끔 큰 알갱이 → 또렷한 사각
+        grit[i:i + g] += rng.choice([-1, 1]) * np.hanning(g + 2)[1:-1] * a
+    # 가끔 종이 결에 걸리는 '틱'
+    for i in rng.integers(0, n - 60, int(dur * 25)):
+        g = int(rng.integers(20, 50))
+        grit[i:i + g] += rng.normal(0, 1, g) * np.hanning(g) * 0.8
+    crisp = bandpass(grit, grain_center, grain_center * (0.55 if soft else 0.75))
+    presence = bandpass(grit, 4500, 1200)
+    body = bandpass(rng.normal(0, 1, n), 500 if soft else 650, 200)
+    x = crisp / (np.abs(crisp).max() + 1e-9) + presence / (np.abs(presence).max() + 1e-9) * 0.5 \
+        + body / (np.abs(body).max() + 1e-9) * (0.18 if soft else 0.1)
+    speed = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 0.5 * (0.85 + 0.15 * np.sin(2 * np.pi * 23 * t + rng.uniform(0, 6)))
+    x *= speed * np.minimum(1, t / 0.004)
+    x = np.tanh(x / (np.abs(x).max() + 1e-9) * 1.6)   # 살짝 눌러서 작은 알갱이도 들리게
+    return x / (np.abs(x).max() + 1e-9) * 0.85
+
+
 def save(path, x):
     w = wave.open(path, "wb")
     w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
@@ -120,6 +148,9 @@ if __name__ == "__main__":
     P3 = make_peel(0.30, 4500, 95, 2200, 23)   # 더 잘고 빠르게
     W1 = make_pencil(0.26, 4200, 9000, 31)              # 연필 HB: 또렷하게 사각
     W2 = make_pencil(0.28, 2600, 7000, 32, soft=True)   # 연필 4B: 부드럽고 낮게
-    for name, x in (("peel1", P1), ("peel2", P2), ("peel3", P3), ("pencil1", W1), ("pencil2", W2)):
+    C1 = make_pencil_clear(0.26, 4000, 2600, 41)              # 연필 HB 선명
+    C2 = make_pencil_clear(0.28, 2700, 2000, 42, soft=True)   # 연필 4B 선명
+    for name, x in (("peel1", P1), ("peel2", P2), ("peel3", P3), ("pencil1", W1), ("pencil2", W2),
+                    ("pencil1_clear", C1), ("pencil2_clear", C2)):
         save(d + "/%s.wav" % name, x)
         demo(x, d + "/%s_2sec.wav" % name)
