@@ -72,7 +72,25 @@ func buy(id: String) -> bool:
 
 ## 스케일러 강화: 깎는 속도 배율 (1 + 레벨 × 0.2)
 func scrape_mult() -> float:
-	return float(balance.get("base_scrape_mult", 1.0)) * (1.0 + level("scaler") * float(get_upgrade("scaler").get("effect", 0.2)))
+	return float(balance.get("base_scrape_mult", 1.0)) * (1.0 + level("scaler") * float(get_upgrade("scaler").get("effect", 0.2))) \
+			* pow(float(get_upgrade("tool").get("effect", 2)), level("tool"))
+
+
+## 도구 교체 단계: 0 수동 → 1 소닉 → 2 초음파 → 3 레이저
+func tool_tier() -> int:
+	return level("tool")
+
+
+## 다음 환자가 올라올 때까지 기다리는 시간 (대기실 정리로 줄어듦)
+func patient_delay() -> float:
+	var base := float(balance.get("next_patient_delay_sec", 1.2))
+	var step := float(get_upgrade("waiting").get("effect", 0.1))
+	return maxf(float(balance.get("min_patient_delay_sec", 0.2)), base - level("waiting") * step)
+
+
+## 의료 보험: 환자가 가고 나서 그 환자에게 번 코인의 몇 %를 더 받는지
+func insurance_rate() -> float:
+	return level("insurance") * float(get_upgrade("insurance").get("effect", 0.05))
 
 
 ## 하루 진료 시간(초): 기본 + 진료 시간 연장 레벨 × 10초
@@ -91,7 +109,8 @@ func helper_count() -> int:
 
 ## 동물보건사가 깎는 속도 (사람 손 유니버설 팁 = 1.0 기준)
 func helper_speed() -> float:
-	return helper_count() * float(balance.get("helper_speed", 0.25))
+	var training := 1.0 + level("training") * float(get_upgrade("training").get("effect", 0.25))
+	return helper_count() * float(balance.get("helper_speed", 0.25)) * training
 
 
 func settle_day(earned: int) -> void:

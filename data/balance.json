@@ -17,6 +17,39 @@
       "effect": 0.2
     },
     {
+      "id": "tip",
+      "name_key": "UPG_TIP",
+      "desc_key": "UPG_TIP_DESC",
+      "base_cost": 50,
+      "growth": 1.2,
+      "effect": 0.02
+    },
+    {
+      "id": "tool",
+      "name_key": "UPG_TOOL",
+      "desc_key": "UPG_TOOL_DESC",
+      "base_cost": 1000,
+      "growth": 25,
+      "effect": 2,
+      "max_level": 3
+    },
+    {
+      "id": "helper",
+      "name_key": "UPG_HELPER",
+      "desc_key": "UPG_HELPER_DESC",
+      "base_cost": 100,
+      "growth": 1.15,
+      "effect": 1
+    },
+    {
+      "id": "training",
+      "name_key": "UPG_TRAINING",
+      "desc_key": "UPG_TRAINING_DESC",
+      "base_cost": 500,
+      "growth": 2.5,
+      "effect": 0.25
+    },
+    {
       "id": "hours",
       "name_key": "UPG_HOURS",
       "desc_key": "UPG_HOURS_DESC",
@@ -26,21 +59,24 @@
       "max_level": 15
     },
     {
-      "id": "tip",
-      "name_key": "UPG_TIP",
-      "desc_key": "UPG_TIP_DESC",
-      "base_cost": 50,
-      "growth": 1.2,
-      "effect": 0.02
+      "id": "waiting",
+      "name_key": "UPG_WAITING",
+      "desc_key": "UPG_WAITING_DESC",
+      "base_cost": 200,
+      "growth": 1.3,
+      "effect": 0.1,
+      "max_level": 10
     },
     {
-      "id": "helper",
-      "name_key": "UPG_HELPER",
-      "desc_key": "UPG_HELPER_DESC",
-      "base_cost": 100,
-      "growth": 1.15,
-      "effect": 1
+      "id": "insurance",
+      "name_key": "UPG_INSURANCE",
+      "desc_key": "UPG_INSURANCE_DESC",
+      "base_cost": 300,
+      "growth": 1.4,
+      "effect": 0.05,
+      "max_level": 20
     }
   ],
-  "base_scrape_mult": 2.0
+  "base_scrape_mult": 2.0,
+  "min_patient_delay_sec": 0.2
 }

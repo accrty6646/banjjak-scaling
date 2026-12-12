@@ -1,7 +1,7 @@
 class_name ClinicScaling
 extends ScalingMinigame
 ## 본편 스케일링 미니게임을 인크리멘탈용으로 바꾼 진료 화면.
-##   - 손맛(입 그림, 칸 치석, 진동, 물 분사, 팁 2종, 면 뒤집기)은 그대로
+##   - 손맛(입 그림, 칸 치석, 진동, 물 분사, 면 뒤집기)은 그대로. 비버테일 팁은 처음엔 없음
 ##   - 제한 시간, 점수, 등급, 감점(잇몸 염증, 이빨 손상)은 없음
 ##   - 위쪽 시간 막대 = 하루 남은 시간. 시간이 끝나면 day_finished
 ##   - 깎은 치석 양만큼 코인, 이빨 하나 끝나면 보너스, 환자 한 마리 끝나면 보너스
@@ -28,6 +28,7 @@ var patient := "puppy"
 var _queue: Array[String] = []
 var _walkers: Array = []               # 치료 끝나고 걸어 나가는 동물 {sp, x, t}
 var _coin_acc := 0.0
+var _patient_coins := 0.0              # 지금 환자에게 번 코인 (의료 보험 계산용)
 var _next_delay := -1.0
 var _auto_cell := Vector2i(-1, -1)
 
@@ -70,6 +71,7 @@ func _next_patient(first := false) -> void:
 		_counting = 0.0
 	_auto_cell = Vector2i(-1, -1)
 	_next_delay = -1.0
+	_patient_coins = 0.0
 
 
 func _setup_round() -> void:
@@ -125,6 +127,7 @@ func removal_points() -> int:
 
 
 func _add_coins(amount: float) -> void:
+	_patient_coins += amount
 	_coin_acc += amount
 	if _coin_acc >= 1.0:
 		var whole := int(floor(_coin_acc))
@@ -146,10 +149,14 @@ func _end_round() -> void:
 	patients_today += 1
 	_add_coins(float(GameState.balance.get("patient_bonus", 5)))
 	_popup(Vector2(320, 180), "", "치료 완료!  +%d" % int(GameState.balance.get("patient_bonus", 5)), COL_MINT)
+	var insured := floorf(_patient_coins * GameState.insurance_rate())
+	if insured >= 1.0:
+		_add_coins(insured)
+		_popup(Vector2(320, 198), "", "보험금  +%d" % int(insured), COL_YELLOW)
 	_add_fx("sparkle", 5, Vector2(320, 170), 0.6, 2.0)
 	Sfx.play("done")
 	_walkers.append({"sp": patient, "x": 320.0, "t": 0.0})
-	_next_delay = float(GameState.balance.get("next_patient_delay_sec", 1.2))
+	_next_delay = GameState.patient_delay()
 	patient_finished.emit()
 
 

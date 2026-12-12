@@ -13,6 +13,18 @@ UPG_SCALER,스케일러 강화,Sharper scaler
 UPG_SCALER_DESC,깎는 속도 +20%,Scraping speed +20%
 UPG_TIP,꼼꼼한 마무리,Careful finish
 UPG_TIP_DESC,이빨 보너스 2배 확률 +2%,Double tooth bonus chance +2%
+UPG_TOOL,도구 교체,Upgrade tool
+UPG_TOOL_DESC,깎는 속도 ×2 · 다음: %s,Scraping speed x2 · Next: %s
+TOOL_1,소닉 스케일러,Sonic scaler
+TOOL_2,초음파 스케일러,Ultrasonic scaler
+TOOL_3,레이저 스케일러,Laser scaler
+UPG_TRAINING,동물보건사 교육,Vet tech training
+UPG_TRAINING_DESC,모든 동물보건사 속도 +25%,All vet techs +25% speed
+UPG_WAITING,대기실 정리,Tidy waiting room
+UPG_WAITING_DESC,다음 환자 대기 -0.1초,Next patient wait -0.1s
+UPG_INSURANCE,의료 보험,Pet insurance
+UPG_INSURANCE_DESC,환자마다 번 코인의 +5%를 보험금으로,+5% of each patient's coins as insurance
+SETTLE_SUMMARY,오늘 +%s  ·  환자 %d마리  ·  보유 %s,Today +%s  ·  %d patients  ·  Coins %s
 UPG_HOURS,진료 시간 연장,Longer hours
 UPG_HOURS_DESC,하루 진료 시간 +10초,Workday +10 seconds
 UPG_HELPER,동물보건사 고용,Hire a vet tech

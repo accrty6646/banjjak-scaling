@@ -59,13 +59,13 @@ func _build_settlement() -> void:
 	box.border_color = COL_NAVY
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(4)
-	box.set_content_margin_all(12)
+	box.set_content_margin_all(10)
 	_panel.add_theme_stylebox_override("panel", box)
-	_panel.position = Vector2(110, 40)
-	_panel.custom_minimum_size = Vector2(420, 0)
+	_panel.position = Vector2(100, 14)
+	_panel.custom_minimum_size = Vector2(440, 0)
 	_layer.add_child(_panel)
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 5)
+	_box.add_theme_constant_override("separation", 3)
 	_panel.add_child(_box)
 	_layer.visible = false
 
@@ -85,7 +85,7 @@ func _button(text: String, size: int) -> Button:
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = COL_NAVY
 	normal.set_corner_radius_all(3)
-	normal.set_content_margin_all(4)
+	normal.set_content_margin_all(2)
 	var hover := normal.duplicate()
 	hover.bg_color = COL_MINT
 	b.add_theme_stylebox_override("normal", normal)
@@ -101,9 +101,8 @@ func _show_settlement() -> void:
 	for c in _box.get_children():
 		c.queue_free()
 	_box.add_child(_label(tr("SETTLE_TITLE") % GameState.day, 18, COL_YELLOW))
-	_box.add_child(_label(tr("SETTLE_EARNED") % GameState.format_number(game.today_earned), 12, COL_TEXT))
-	_box.add_child(_label(tr("SETTLE_ANIMALS") % game.patients_today, 12, COL_TEXT))
-	_box.add_child(_label(tr("SETTLE_WALLET") % GameState.format_number(GameState.coins), 12, COL_MINT))
+	_box.add_child(_label(tr("SETTLE_SUMMARY") % [GameState.format_number(game.today_earned), game.patients_today,
+			GameState.format_number(GameState.coins)], 11, COL_MINT))
 	_box.add_child(HSeparator.new())
 	for id in GameState.upgrade_ids():
 		_box.add_child(_upgrade_row(id))
@@ -119,10 +118,13 @@ func _upgrade_row(id: String) -> HBoxContainer:
 	var u := GameState.get_upgrade(id)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
-	var name_label := _label("%s %s" % [tr(u.name_key), tr("UPG_LEVEL") % GameState.level(id)], 12, COL_TEXT)
+	var name_label := _label("%s %s" % [tr(u.name_key), tr("UPG_LEVEL") % GameState.level(id)], 11, COL_TEXT)
 	name_label.custom_minimum_size = Vector2(130, 0)
 	row.add_child(name_label)
-	var desc := _label(tr(u.desc_key), 10, COL_SUB)
+	var desc_text := tr(u.desc_key)
+	if id == "tool":
+		desc_text = tr("TOOL_3") if GameState.is_maxed(id) else desc_text % tr("TOOL_%d" % (GameState.tool_tier() + 1))
+	var desc := _label(desc_text, 10, COL_SUB)
 	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(desc)
 	var buy_text := tr("UPG_MAX") if GameState.is_maxed(id) else tr("UPG_BUY") % GameState.format_number(GameState.cost(id))

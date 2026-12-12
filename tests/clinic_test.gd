@@ -72,6 +72,25 @@ func _run() -> void:
 	_check(gs.is_maxed("hours") and not gs.can_buy("hours") and not gs.buy("hours"), "hours max not enforced")
 	gs.coins = 0
 	gs.levels["hours"] = 0
+	# 도구 교체(×2씩, 최대 3), 동물보건사 교육, 대기실 정리, 의료 보험
+	gs.levels["tool"] = 2
+	_check(is_equal_approx(gs.scrape_mult(), 16.0), "tool mult=%f" % gs.scrape_mult())
+	gs.levels["tool"] = 0
+	gs.levels["helper"] = 2
+	gs.levels["training"] = 2
+	_check(is_equal_approx(gs.helper_speed(), 0.75), "helper_speed=%f" % gs.helper_speed())
+	gs.levels["helper"] = 0
+	gs.levels["training"] = 0
+	gs.levels["waiting"] = 10
+	_check(is_equal_approx(gs.patient_delay(), 0.2), "patient_delay=%f" % gs.patient_delay())
+	gs.levels["waiting"] = 0
+	gs.levels["insurance"] = 4
+	var before_ins: int = g.today_earned
+	_clear_patient(g)
+	for i in 3:
+		await process_frame
+	_check(g.today_earned > before_ins and g._popups.any(func(p): return String(p.text).begins_with("보험금")), "insurance not paid")
+	gs.levels["insurance"] = 0
 	gs.levels["scaler"] = 0
 	gs.levels["helper"] = 0
 	# 하루 끝 → 정산
