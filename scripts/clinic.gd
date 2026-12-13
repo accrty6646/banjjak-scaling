@@ -14,6 +14,7 @@ const GROUP_COLORS := {"tool": Color("a9dcc9"), "staff": Color("7cc4f0"), "clini
 
 var game: ClinicScaling
 var settling := false
+var _new_unlocks: Array[String] = []       # 이번 정산으로 새로 열린 것들 (안내 문구)
 
 var cheat: CanvasLayer
 var _layer: CanvasLayer
@@ -47,7 +48,18 @@ func _on_day_finished() -> void:
 	if settling:
 		return
 	settling = true
+	var stage_before := GameState.max_stage()
+	var animals_before := GameState.unlocked_animals()
+	var could_prestige := GameState.can_prestige()
 	GameState.settle_day(game.today_earned)
+	_new_unlocks.clear()
+	for id in range(stage_before + 1, GameState.max_stage() + 1):
+		_new_unlocks.append("새 치석: %s (%d단계)" % [GameState.stage_info(id).get("name", ""), id])
+	for a in GameState.unlocked_animals():
+		if not animals_before.has(a):
+			_new_unlocks.append("새 환자: %s" % ClinicScaling.SPECIES_NAMES.get(a, a))
+	if GameState.can_prestige() and not could_prestige:
+		_new_unlocks.append("새로 병원 열기가 가능해졌어요!")
 	Sfx.play("done")
 	_show_settlement()
 
@@ -66,13 +78,13 @@ func _build_settlement() -> void:
 	box.border_color = COL_NAVY
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(4)
-	box.set_content_margin_all(10)
+	box.set_content_margin_all(7)
 	_panel.add_theme_stylebox_override("panel", box)
-	_panel.position = Vector2(100, 14)
-	_panel.custom_minimum_size = Vector2(440, 0)
+	_panel.position = Vector2(90, 6)
+	_panel.custom_minimum_size = Vector2(460, 0)
 	_layer.add_child(_panel)
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 3)
+	_box.add_theme_constant_override("separation", 1)
 	_panel.add_child(_box)
 	_layer.visible = false
 
@@ -104,19 +116,108 @@ func _button(text: String, size: int) -> Button:
 	return b
 
 
-func _show_settlement() -> void:
+## 바로 떼어내야 패널 크기가 내용에 맞게 줄어듦
+func _clear() -> void:
 	for c in _box.get_children():
+		_box.remove_child(c)
 		c.queue_free()
-	_box.add_child(_label(tr("SETTLE_TITLE") % GameState.day, 18, COL_YELLOW))
+	_panel.size = Vector2.ZERO
+
+
+func _show_settlement() -> void:
+	_clear()
+	_box.add_child(_label(tr("SETTLE_TITLE") % GameState.day + "   %s · %s" % [GameState.island_name(), GameState.hospital_info().get("name", "")], 14, COL_YELLOW))
 	_box.add_child(_label(tr("SETTLE_SUMMARY") % [GameState.format_number(game.today_earned), game.patients_today,
-			GameState.format_number(GameState.coins)], 11, COL_MINT))
+			GameState.format_number(GameState.coins)], 10, COL_MINT))
+	for line in _new_unlocks:
+		_box.add_child(_label("★ " + line, 10, COL_YELLOW))
+	var nxt := GameState.next_unlock()
+	var goal := ""
+	if not nxt.is_empty():
+		var nm := String(nxt.name) if nxt.kind == "치석" else String(ClinicScaling.SPECIES_NAMES.get(nxt.name, nxt.name))
+		goal = "다음 해금: %s %s (누적 %s / %s)" % [nxt.kind, nm, GameState.format_number(GameState.run_total), GameState.format_number(nxt.need)]
+	elif not GameState.can_prestige():
+		goal = "새로 병원 열기까지: 누적 %s / %s" % [GameState.format_number(GameState.run_total),
+				GameState.format_number(float(GameState.balance.get("prestige", {}).get("min_total", 0)))]
+	if goal != "":
+		_box.add_child(_label(goal, 9, COL_SUB))
 	_box.add_child(HSeparator.new())
 	for id in GameState.upgrade_ids():
 		_box.add_child(_upgrade_row(id))
 	_box.add_child(HSeparator.new())
-	var next := _button(tr("SETTLE_NEXT"), 14)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var next := _button(tr("SETTLE_NEXT"), 13)
+	next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	next.pressed.connect(_on_next_day)
-	_box.add_child(next)
+	row.add_child(next)
+	if GameState.can_prestige():
+		var pr := _button("새로 병원 열기 (황금 이빨 +%d)" % GameState.prestige_reward(), 11)
+		var st := (pr.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
+		st.bg_color = COL_YELLOW
+		pr.add_theme_stylebox_override("normal", st)
+		pr.add_theme_color_override("font_color", COL_NAVY)
+		pr.pressed.connect(open_new_clinic)
+		row.add_child(pr)
+	_box.add_child(row)
+	_layer.visible = true
+	_panel.reset_size()
+
+
+# --- 새로 병원 열기 (환생): 이사 안내 → 원장실(영구 업그레이드) → 새 병원 1일차 ----------
+
+func open_new_clinic() -> void:
+	if not settling:
+		# 치트로 진료 중에 부른 경우: 하루를 끝낸 것으로 하고 진행
+		settling = true
+		game.visible = false
+	var old_name := GameState.island_name()
+	var got := GameState.do_prestige()
+	Sfx.play("done")
+	_clear()
+	_box.add_child(_label("%s의 동물들 이빨이 너무 깨끗해져서 더 할 일이 없어요!" % old_name, 13, COL_YELLOW))
+	_box.add_child(_label("원장님이 이삿짐 트럭에 짐을 싣고, 동물보건사들이 울면서 따라 탑니다... (임시 연출)", 10, COL_SUB))
+	_box.add_child(_label("새 동네: %s" % GameState.island_name(), 14, COL_MINT))
+	_box.add_child(_label("황금 이빨 +%d  (보유 %d)" % [got, GameState.golden], 13, COL_YELLOW))
+	var go := _button("원장실로", 13)
+	go.pressed.connect(_show_office)
+	_box.add_child(go)
+	_layer.visible = true
+	_panel.reset_size()
+
+
+func _show_office() -> void:
+	Sfx.play("menu_select")
+	_clear()
+	_box.add_child(_label("원장실   황금 이빨 %d개" % GameState.golden, 16, COL_YELLOW))
+	_box.add_child(_label("영구 업그레이드는 병원을 새로 열어도 계속 적용돼요.", 10, COL_SUB))
+	_box.add_child(HSeparator.new())
+	for id in GameState.perm_ids():
+		var u := GameState.get_perm(id)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var name_label := _label("%s Lv.%d" % [u.name, GameState.perm_level(id)], 11, COL_TEXT)
+		name_label.custom_minimum_size = Vector2(130, 0)
+		row.add_child(name_label)
+		var desc := _label(String(u.desc), 10, COL_SUB)
+		desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(desc)
+		var maxed := GameState.perm_maxed(id)
+		var b := _button("최대" if maxed else "황금 이빨 %d" % GameState.perm_cost(id), 11)
+		b.custom_minimum_size = Vector2(80, 0)
+		b.disabled = maxed or GameState.golden < GameState.perm_cost(id)
+		b.pressed.connect(func():
+			if GameState.buy_perm(id):
+				Sfx.play("menu_select")
+				_show_office())
+		row.add_child(b)
+		_box.add_child(row)
+	_box.add_child(HSeparator.new())
+	var open := _button("%s에 새 병원 개원" % GameState.island_name(), 13)
+	open.pressed.connect(func():
+		GameState.reset_run()                  # 영구 업그레이드 시작 보너스(개원 자금, 도구, 동물보건사) 반영
+		restart_from_scratch())
+	_box.add_child(open)
 	_layer.visible = true
 	_panel.reset_size()
 
@@ -139,17 +240,24 @@ func _upgrade_row(id: String) -> HBoxContainer:
 		bar.custom_minimum_size = Vector2(3, 14)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(bar)
-	var name_label := _label("%s %s" % [tr(u.name_key), tr("UPG_LEVEL") % GameState.level(id)], 11, COL_TEXT)
+	var name_label := _label("%s %s" % [tr(u.name_key), tr("UPG_LEVEL") % GameState.level(id)], 10, COL_TEXT)
 	name_label.custom_minimum_size = Vector2(130, 0)
 	row.add_child(name_label)
 	var desc_text := tr(u.desc_key)
 	if id == "tool":
 		desc_text = tr("TOOL_3") if GameState.is_maxed(id) else desc_text % tr("TOOL_%d" % (GameState.tool_tier() + 1))
+	elif id == "hospital":
+		var hs: Array = GameState.balance.get("hospitals", [])
+		desc_text = "최대" if GameState.is_maxed(id) else desc_text % hs[mini(GameState.hospital_stage() + 1, hs.size() - 1)].name
+	elif id == "unit" and GameState.is_maxed(id) and not GameState.get_upgrade("unit").has("max_level"):
+		desc_text += " (병원 확장 필요)"
+	elif id == "unit" and GameState.level("unit") >= GameState.level("hospital") and GameState.level("unit") < 3:
+		desc_text = "병원을 확장하면 자리가 생겨요"
 	var desc := _label(desc_text, 10, COL_SUB)
 	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(desc)
 	var buy_text := tr("UPG_MAX") if GameState.is_maxed(id) else tr("UPG_BUY") % GameState.format_number(GameState.cost(id))
-	var buy := _button(buy_text, 11)
+	var buy := _button(buy_text, 10)
 	buy.custom_minimum_size = Vector2(80, 0)
 	buy.disabled = not GameState.can_buy(id)
 	if GameState.can_buy(id):
@@ -180,4 +288,6 @@ func _on_next_day() -> void:
 func restart_from_scratch() -> void:
 	_layer.visible = false
 	settling = false
+	_new_unlocks.clear()
+	game.visible = true
 	game.start_day()

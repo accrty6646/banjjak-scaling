@@ -9,6 +9,13 @@ var balance: Dictionary = {}
 var coins: int = 0
 var day: int = 1
 var levels: Dictionary = {}
+## 이번 병원에서 번 누적 코인 (치석·동물 해금, 환생 보상 기준). 환생하면 0
+var run_total: float = 0.0
+var lifetime_total: float = 0.0
+## 환생(새로 병원 열기): 황금 이빨, 영구 업그레이드, 몇 번째 병원인지
+var golden: int = 0
+var perm_levels: Dictionary = {}
+var prestige_count: int = 0
 
 
 func _ready() -> void:
@@ -24,6 +31,8 @@ func _load_balance() -> void:
 	balance = parsed if parsed is Dictionary else {}
 	for u in balance.get("upgrades", []):
 		levels[u.id] = 0
+	for u in balance.get("perm_upgrades", []):
+		perm_levels[u.id] = 0
 
 
 func get_upgrade(id: String) -> Dictionary:
@@ -53,6 +62,8 @@ func cost(id: String) -> int:
 ## 최대 레벨이 있는 업그레이드(진료 시간 연장)는 끝까지 사면 더 못 삼
 func is_maxed(id: String) -> bool:
 	var u := get_upgrade(id)
+	if id == "unit":
+		return level(id) >= level("hospital")       # 유닛은 병원 자리 수까지만
 	return u.has("max_level") and level(id) >= int(u.max_level)
 
 
@@ -95,12 +106,13 @@ func insurance_rate() -> float:
 
 ## 하루 진료 시간(초): 기본 + 진료 시간 연장 레벨 × 10초
 func day_length() -> float:
-	return float(balance.get("day_length_sec", 60)) + level("hours") * float(get_upgrade("hours").get("effect", 0))
+	return float(balance.get("day_length_sec", 60)) + level("hours") * float(get_upgrade("hours").get("effect", 0)) \
+			+ perm_level("longday") * float(get_perm("longday").get("effect", 20))
 
 
 ## 정밀 팁: 이빨 하나를 다 깎았을 때 보너스가 2배가 될 확률
 func crit_chance() -> float:
-	return level("tip") * float(get_upgrade("tip").get("effect", 0.0))
+	return level("tip") * float(get_upgrade("tip").get("effect", 0.0)) + perm_level("lucky") * float(get_perm("lucky").get("effect", 0.01))
 
 
 func helper_count() -> int:
@@ -115,6 +127,158 @@ func helper_speed() -> float:
 
 func settle_day(earned: int) -> void:
 	coins += earned
+	run_total += earned
+	lifetime_total += earned
+	save_game()
+
+
+# --- 콘텐츠 해금: 치석 단계, 동물, 병원 -------------------------------------------
+
+## 해금 목표 배율 (입소문 영구 업그레이드로 줄어듦)
+func unlock_scale() -> float:
+	return maxf(0.3, 1.0 - perm_level("mouth") * float(get_perm("mouth").get("effect", 0.1)))
+
+
+func tartar_stages() -> Array:
+	return balance.get("tartar_stages", [])
+
+
+## 지금 열린 가장 높은 치석 단계 (1부터)
+func max_stage() -> int:
+	var best := 1
+	for st in tartar_stages():
+		if run_total >= float(st.unlock) * unlock_scale():
+			best = maxi(best, int(st.id))
+	return best
+
+
+func stage_info(id: int) -> Dictionary:
+	for st in tartar_stages():
+		if int(st.id) == id:
+			return st
+	return {}
+
+
+func animal_info(id: String) -> Dictionary:
+	for a in balance.get("animals", []):
+		if a.id == id:
+			return a
+	return {}
+
+
+func unlocked_animals() -> Array[String]:
+	var out: Array[String] = []
+	for a in balance.get("animals", []):
+		if run_total >= float(a.unlock) * unlock_scale():
+			out.append(String(a.id))
+	return out
+
+
+## 다음에 열릴 것 (정산 화면 안내용): {"kind", "name", "need"} 또는 빈 값
+func next_unlock() -> Dictionary:
+	var best := {}
+	for st in tartar_stages():
+		var need := float(st.unlock) * unlock_scale()
+		if run_total < need and (best.is_empty() or need < float(best.need)):
+			best = {"kind": "치석", "name": String(st.name), "need": need}
+	for a in balance.get("animals", []):
+		var need := float(a.unlock) * unlock_scale()
+		if run_total < need and (best.is_empty() or need < float(best.need)):
+			best = {"kind": "동물", "name": String(a.id), "need": need}
+	return best
+
+
+func hospital_stage() -> int:
+	return level("hospital")
+
+
+func hospital_info() -> Dictionary:
+	var hs: Array = balance.get("hospitals", [])
+	return hs[clampi(hospital_stage(), 0, hs.size() - 1)] if not hs.is_empty() else {}
+
+
+func unit_count() -> int:
+	return 1 + level("unit")
+
+
+## 모든 코인에 곱하는 배율: 병원 단계 × 원장 경력
+func income_mult() -> float:
+	return float(hospital_info().get("mult", 1.0)) * (1.0 + perm_level("career") * float(get_perm("career").get("effect", 0.1)))
+
+
+# --- 새로 병원 열기 (환생) ------------------------------------------------------
+
+func get_perm(id: String) -> Dictionary:
+	for u in balance.get("perm_upgrades", []):
+		if u.id == id:
+			return u
+	return {}
+
+
+func perm_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for u in balance.get("perm_upgrades", []):
+		ids.append(String(u.id))
+	return ids
+
+
+func perm_level(id: String) -> int:
+	return int(perm_levels.get(id, 0))
+
+
+func perm_cost(id: String) -> int:
+	var u := get_perm(id)
+	return int(ceil(float(u.base_cost) * pow(float(u.growth), perm_level(id))))
+
+
+func perm_maxed(id: String) -> bool:
+	var u := get_perm(id)
+	return u.has("max_level") and perm_level(id) >= int(u.max_level)
+
+
+func buy_perm(id: String) -> bool:
+	var c := perm_cost(id)
+	if perm_maxed(id) or golden < c:
+		return false
+	golden -= c
+	perm_levels[id] = perm_level(id) + 1
+	save_game()
+	return true
+
+
+func can_prestige() -> bool:
+	return run_total >= float(balance.get("prestige", {}).get("min_total", 1e6))
+
+
+## 받을 황금 이빨 = √(이번 병원 누적 수익 / 나눔수)
+func prestige_reward() -> int:
+	return int(floor(sqrt(run_total / float(balance.get("prestige", {}).get("divisor", 20000)))))
+
+
+func island_name(n: int = -1) -> String:
+	var names: Array = balance.get("prestige", {}).get("islands", ["새 동네"])
+	var i := prestige_count if n < 0 else n
+	return String(names[i % names.size()]) + ("" if i < names.size() else " %d" % (i / names.size() + 1))
+
+
+## 새로 병원 열기: 코인, 업그레이드, 병원·치석 단계는 처음으로. 황금 이빨과 영구 업그레이드는 남음
+func do_prestige() -> int:
+	var got := prestige_reward()
+	golden += got
+	prestige_count += 1
+	reset_run()
+	return got
+
+
+## 이번 병원만 처음으로 (영구 업그레이드 시작 보너스 적용)
+func reset_run() -> void:
+	coins = perm_level("seed") * int(get_perm("seed").get("effect", 500))
+	day = 1
+	run_total = 0.0
+	for id in levels:
+		levels[id] = 0
+	levels["tool"] = mini(perm_level("handy"), int(get_upgrade("tool").get("max_level", 3)))
+	levels["helper"] = perm_level("loyal")
 	save_game()
 
 
@@ -124,7 +288,8 @@ func start_next_day() -> void:
 
 
 func save_game() -> void:
-	var data := {"coins": coins, "day": day, "levels": levels}
+	var data := {"coins": coins, "day": day, "levels": levels, "run_total": run_total, "lifetime_total": lifetime_total,
+			"golden": golden, "perm_levels": perm_levels, "prestige_count": prestige_count}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -142,13 +307,27 @@ func load_game() -> void:
 	var saved_levels: Dictionary = parsed.get("levels", {})
 	for id in saved_levels:
 		levels[id] = int(saved_levels[id])
+	run_total = float(parsed.get("run_total", 0.0))
+	lifetime_total = float(parsed.get("lifetime_total", 0.0))
+	golden = int(parsed.get("golden", 0))
+	prestige_count = int(parsed.get("prestige_count", 0))
+	var saved_perm: Dictionary = parsed.get("perm_levels", {})
+	for id in saved_perm:
+		perm_levels[id] = int(saved_perm[id])
 
 
+## 저장 완전 초기화 (황금 이빨, 영구 업그레이드까지)
 func reset_save() -> void:
 	coins = 0
 	day = 1
+	run_total = 0.0
+	lifetime_total = 0.0
+	golden = 0
+	prestige_count = 0
 	for id in levels:
 		levels[id] = 0
+	for id in perm_levels:
+		perm_levels[id] = 0
 	save_game()
 
 

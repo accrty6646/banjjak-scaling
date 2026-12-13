@@ -34,3 +34,7 @@ UPG_HELPER_DESC,자동으로 치석을 깎음,Scrapes tartar automatically
 UPG_MAX,최대,Max
 UPG_LEVEL,Lv.%d,Lv.%d
 UPG_BUY,%s 코인,%s coins
+UPG_HOSPITAL,병원 확장,Expand clinic
+UPG_HOSPITAL_DESC,수입 배율 상승 · 유닛 자리 +1 · 다음: %s,Income up · +1 unit slot · Next: %s
+UPG_UNIT,치과 유닛 추가,Add dental unit
+UPG_UNIT_DESC,동물보건사가 옆 유닛 환자도 치료,Vet techs treat patients on extra units

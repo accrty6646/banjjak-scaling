@@ -116,9 +116,9 @@ func _run() -> void:
 	main.cheat._pick_species("husky")
 	_check(g.patient == "husky" and g.species == "dog", "cheat species=%s" % g.patient)
 	main.cheat._pick_tartar(4)
-	_check((g._blob_left[0] as Dictionary).size() == mini(10, g._level["teeth"]) and g._level["work"] > 2.0, "cheat tartar stage 4")
+	_check(g.patient_stage == 4 and is_equal_approx(g._level["work"], 4.0 * 2.0) and g._level["teeth"] == 7, "cheat tartar stage 4 husky")
 	main.cheat._pick_tartar(1)
-	_check((g._blob_left[0] as Dictionary).size() <= 3 and g.patient == "husky", "cheat tartar stage 1")
+	_check(g.patient_stage == 1 and g.patient == "husky", "cheat tartar stage 1")
 	main.cheat._pick_species("")
 	main.cheat._pick_tartar(0)
 	_check(g.cheat_species == "" and g.cheat_tartar == 0, "cheat reset")
@@ -138,6 +138,43 @@ func _run() -> void:
 	await process_frame
 	_check(gs.day == 2 and not main.settling and g._running, "next day")
 	_check(g.today_earned == 0, "today not reset")
+	# 치석·동물 해금 (누적 수익)
+	_check(gs.max_stage() == 1 and gs.unlocked_animals().size() == 1, "start unlocks")
+	gs.run_total = 6000.0
+	_check(gs.max_stage() == 3 and gs.unlocked_animals().has("cat") and not gs.unlocked_animals().has("husky"), "unlocks at 6000")
+	_check(g.stage_penalty(3) < 1.0 and is_equal_approx(g.stage_penalty(2), 1.0), "tool penalty for stage 3 with manual")
+	gs.levels["tool"] = 1
+	_check(is_equal_approx(g.stage_penalty(3), 1.0), "sonic handles stage 3")
+	gs.levels["tool"] = 0
+	_check(g.patient_mult("cat", 3) > g.patient_mult("puppy", 1), "patient mult")
+	# 병원 확장, 치과 유닛: 유닛은 병원 자리까지만
+	_check(gs.is_maxed("unit"), "unit needs hospital")
+	gs.levels["hospital"] = 1
+	_check(not gs.is_maxed("unit") and gs.income_mult() > 1.0, "hospital 1")
+	gs.levels["unit"] = 1
+	gs.levels["helper"] = 3
+	var earned2: int = g.today_earned
+	g.units.clear()
+	g._update_units(0.0)
+	_check(g.units.size() == 1, "one extra unit")
+	g.units[0].done = g.units[0].work - 0.001
+	g._update_units(0.1)
+	_check(g.today_earned > earned2 and g.units[0].done < 0.01, "unit patient finished and paid")
+	# 새로 병원 열기
+	gs.run_total = 2000000.0
+	gs.coins = 5
+	_check(gs.can_prestige() and gs.prestige_reward() >= 5, "prestige ready reward=%d" % gs.prestige_reward())
+	main.open_new_clinic()
+	_check(gs.golden >= 5 and gs.run_total == 0.0 and gs.level("hospital") == 0 and gs.prestige_count == 1, "prestige reset")
+	main._show_office()
+	_check(gs.buy_perm("career") and gs.perm_level("career") == 1, "buy perm")
+	gs.golden += 20
+	_check(gs.buy_perm("handy") and gs.buy_perm("loyal"), "buy handy/loyal")
+	gs.reset_run()
+	_check(gs.tool_tier() == 1 and gs.helper_count() == 1 and gs.income_mult() > 1.0, "perm start bonuses")
+	main.restart_from_scratch()
+	await process_frame
+	_check(g._running and not main.settling and gs.day == 1, "new clinic day 1")
 	gs.reset_save()
 	print("CLINIC TEST: %s (%d failures)" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)

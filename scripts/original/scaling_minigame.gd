@@ -486,6 +486,11 @@ func _generate_tartar(s: int, rng: RandomNumberGenerator) -> void:
 	_dirty[s] = false
 
 
+## 치석 색 (인크리멘탈판에서 치석 단계마다 바꿈)
+func _kind_colors() -> Array:
+	return KIND_COLORS
+
+
 func _paint_cell(img: Image, c: Vector2i, kind: int, strength: float, rng: RandomNumberGenerator = null) -> void:
 	## 치석 한 칸을 그림. strength 0 이면 지움, 0~1 이면 깎인 만큼 옅어짐
 	for y in CELL:
@@ -496,7 +501,7 @@ func _paint_cell(img: Image, c: Vector2i, kind: int, strength: float, rng: Rando
 			if strength <= 0.0:
 				img.set_pixel(p.x, p.y, Color(0, 0, 0, 0))
 				continue
-			var cols: Array = KIND_COLORS[kind]
+			var cols: Array = _kind_colors()[kind]
 			var pick := (p.x * 7 + p.y * 13) % 5
 			var col: Color = cols[0] if pick < 3 else (cols[1] if pick == 3 else cols[2])
 			if rng != null and rng.randf() < 0.12:
@@ -760,7 +765,7 @@ func _after_scrape(blob: int) -> void:
 func _paint_speck(img: Image, c: Vector2i, kind: int) -> void:
 	## 잔치석: 한 칸(3x3) 중 가운데 한두 점만 진하게 남김
 	_paint_cell(img, c, 0, 0.0)
-	var cols: Array = KIND_COLORS[mini(kind + 1, 2)]
+	var cols: Array = _kind_colors()[mini(kind + 1, 2)]
 	var p := c * CELL + Vector2i(1, 1)
 	for dy in 2:
 		for dx in 2:

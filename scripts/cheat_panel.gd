@@ -87,10 +87,16 @@ func refresh() -> void:
 				func(): _pick_species(sp)])
 	_box.add_child(_row("동물 (지금 환자: %s)" % ClinicScaling.SPECIES_NAMES.get(game.patient, ""), sp_buttons))
 	var st_buttons := [["기본%s" % (" ✓" if game.cheat_tartar == 0 else ""), func(): _pick_tartar(0)]]
-	for st in ClinicScaling.TARTAR_STAGES:
-		st_buttons.append([String(ClinicScaling.TARTAR_STAGES[st]["name"]) + (" ✓" if game.cheat_tartar == st else ""),
-				func(): _pick_tartar(st)])
-	_box.add_child(_row("치석", st_buttons))
+	for st in GameState.tartar_stages():
+		var sid := int(st.id)
+		st_buttons.append(["%d%s" % [sid, " ✓" if game.cheat_tartar == sid else ""], func(): _pick_tartar(sid)])
+	_box.add_child(_row("치석 단계 (지금 %d단계)" % game.patient_stage, st_buttons))
+	_box.add_child(_row("이번 병원 누적 %s · 황금 이빨 %d" % [GameState.format_number(GameState.run_total), GameState.golden], [
+		["누적 +1만", func(): _add_run(10000)],
+		["누적 +100만", func(): _add_run(1000000)],
+		["황금 이빨 +10", func(): GameState.golden += 10; _changed()],
+		["새로 병원 열기", func(): toggle(); clinic.open_new_clinic()],
+	]))
 	_box.add_child(HSeparator.new())
 	_box.add_child(_row("업그레이드 전체", [
 		["모두 +1", func(): _all_levels(1)],
@@ -147,6 +153,13 @@ func _pick_tartar(st: int) -> void:
 	clinic.game.cheat_tartar = st
 	clinic.game.cheat_restart_patient()
 	refresh()
+
+
+## 누적 수익만 늘림 (치석·동물 해금, 환생 시험용)
+func _add_run(n: float) -> void:
+	GameState.run_total += n
+	GameState.lifetime_total += n
+	_changed()
 
 
 func _end_day() -> void:

@@ -41,13 +41,13 @@ var _queue: Array[String] = []
 ## 치트: 고른 동물/치석 단계 (빈 값/0 = 평소처럼 무작위·기본)
 var cheat_species := ""
 var cheat_tartar := 0
-## 치석 단계: 이빨 수와 이빨마다 작업량 (작업량이 클수록 단단하고 진한 색)
-const TARTAR_STAGES := {
-	1: {"name": "1단계 가벼움", "teeth": 3, "work": 0.6},
-	2: {"name": "2단계 보통", "teeth": 5, "work": 1.0},
-	3: {"name": "3단계 많음", "teeth": 8, "work": 1.6},
-	4: {"name": "4단계 심함", "teeth": 10, "work": 2.6},
-}
+var patient_stage := 1                 # 지금 환자의 치석 단계 (data/balance.json tartar_stages)
+var _stage_colors: Array = []
+## 치과 유닛 추가: 옆 유닛 환자들 (동물보건사가 자동 치료). {sp, stage, work, done, pop}
+var units: Array = []
+const UNIT_BOX := Vector2(44, 26)
+const UNIT_POS := Vector2(196, 306)    # 아래 줄 첫 미니 창 왼쪽 위
+const HELPER_EFF := 0.7                # 동물보건사가 한 칸 자리에서 실제 깎는 비율 (가장자리 칸 때문)
 var _walkers: Array = []               # 치료 끝나고 걸어 나가는 동물 {sp, x, t}
 const WALLET_POS := Vector2(600, 316)  # 코인이 날아가 닿는 곳 (오른쪽 아래 "오늘 +N")
 const COIN_POP_TIME := 0.3             # 튀어 오르는 시간
@@ -116,7 +116,8 @@ func start_day() -> void:
 	_walkers.clear()
 	_queue.clear()
 	for i in 3:
-		_queue.append(SPECIES.pick_random())
+		_queue.append(_random_animal())
+	_setup_units()
 	visible = true
 	_prev_mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_time_left = day_length
@@ -127,7 +128,14 @@ func _next_patient(first := false) -> void:
 	patient = _queue.pop_front()
 	if cheat_species != "":
 		patient = cheat_species
-	_queue.append(SPECIES.pick_random())
+	_queue.append(_random_animal())
+	patient_stage = cheat_tartar if cheat_tartar > 0 else _random_stage()
+	_stage_colors = []
+	for shades in GameState.stage_info(patient_stage).get("colors", []):
+		var row: Array = []
+		for h in shades:
+			row.append(Color(String(h)))
+		_stage_colors.append(row)
 	species = "cat" if patient == "cat" else "dog"
 	var keep_time := _time_left
 	_load_mouth()
@@ -140,13 +148,43 @@ func _next_patient(first := false) -> void:
 	_patient_coins = 0.0
 
 
-## 치석은 원본 _setup_round 안에서 만들어지므로, 만들기 직전에 치트 치석 단계를 끼워 넣음
+## 치석은 원본 _setup_round 안에서 만들어지므로, 만들기 직전에 동물·치석 단계에 맞춰 양과 단단함을 정함
 func _generate_tartar(s: int, rng: RandomNumberGenerator) -> void:
-	if TARTAR_STAGES.has(cheat_tartar):
-		_level = _level.duplicate()
-		_level["teeth"] = TARTAR_STAGES[cheat_tartar]["teeth"]
-		_level["work"] = TARTAR_STAGES[cheat_tartar]["work"]
+	var a := GameState.animal_info(patient)
+	_level = _level.duplicate()
+	_level["teeth"] = int(a.get("teeth", 5))
+	_level["work"] = float(GameState.stage_info(patient_stage).get("work", 1.0)) * float(a.get("work", 1.0))
 	super._generate_tartar(s, rng)
+
+
+func _kind_colors() -> Array:
+	return _stage_colors if _stage_colors.size() == 3 else KIND_COLORS
+
+
+## 해금된 동물 중 무작위
+func _random_animal() -> String:
+	var list := GameState.unlocked_animals()
+	return list.pick_random() if not list.is_empty() else "puppy"
+
+
+## 열린 가장 높은 치석이 60%, 나머지는 아래 단계에서 고르게
+func _random_stage() -> int:
+	var top := GameState.max_stage()
+	if top <= 1 or randf() < 0.6:
+		return top
+	return randi_range(1, top - 1)
+
+
+## 치석 단계가 요구하는 도구보다 낮으면 깎는 속도가 크게 줄어듦 (단계마다 ×0.35)
+func stage_penalty(stage: int) -> float:
+	var need := int(GameState.stage_info(stage).get("tool", 0))
+	return pow(float(GameState.balance.get("tool_penalty", 0.35)), maxi(0, need - GameState.tool_tier()))
+
+
+## 이 환자에게서 나오는 모든 코인에 곱하는 배율: 치석 단계 × 동물 × 병원·원장 경력
+func patient_mult(sp: String, stage: int) -> float:
+	return float(GameState.stage_info(stage).get("reward", 1.0)) * float(GameState.animal_info(sp).get("reward", 1.0)) \
+			* GameState.income_mult()
 
 
 func _setup_round() -> void:
@@ -181,7 +219,7 @@ func _scrape(lp: Vector2, delta: float) -> void:
 			return
 		delta /= 0.7
 	var before := _removed_work
-	super._scrape(lp, delta * GameState.scrape_mult())
+	super._scrape(lp, delta * GameState.scrape_mult() * stage_penalty(patient_stage))
 	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)), _screen(lp, _side))
 
 
@@ -208,7 +246,9 @@ func removal_points() -> int:
 
 
 ## from: 코인이 튀어나올 화면 위치. 없으면 지갑 숫자에 바로 더함
-func _add_coins(amount: float, from := Vector2.INF) -> void:
+func _add_coins(amount: float, from := Vector2.INF, raw := false) -> void:
+	if not raw:
+		amount *= patient_mult(patient, patient_stage)
 	_patient_coins += amount
 	_coin_acc += amount
 	if _coin_acc >= 1.0:
@@ -269,12 +309,13 @@ func _end_round() -> void:
 		return
 	_running = false
 	patients_today += 1
-	_add_coins(float(GameState.balance.get("patient_bonus", 5)), Vector2(320, 180))
-	_popup(Vector2(320, 180), "", "치료 완료!  +%d" % int(GameState.balance.get("patient_bonus", 5)), COL_MINT)
+	var pb := float(GameState.balance.get("patient_bonus", 5))
+	_add_coins(pb, Vector2(320, 180))
+	_popup(Vector2(320, 180), "", "치료 완료!  +%s" % GameState.format_number(pb * patient_mult(patient, patient_stage)), COL_MINT)
 	var insured := floorf(_patient_coins * GameState.insurance_rate())
 	if insured >= 1.0:
-		_add_coins(insured, Vector2(320, 198))
-		_popup(Vector2(320, 198), "", "보험금  +%d" % int(insured), COL_YELLOW)
+		_add_coins(insured, Vector2(320, 198), true)
+		_popup(Vector2(320, 198), "", "보험금  +%s" % GameState.format_number(insured), COL_YELLOW)
 	_add_fx("sparkle", 5, Vector2(320, 170), 0.6, 2.0)
 	Sfx.play("done")
 	_walkers.append({"sp": patient, "x": 320.0, "t": 0.0})
@@ -301,6 +342,7 @@ func _process(delta: float) -> void:
 		elif _next_delay < 0.0:
 			_next_patient()
 	_update_helpers(delta)
+	_update_units(delta)
 	_update_coins(delta)
 	_update_hint(delta)
 	_update_tool_sound(delta)
@@ -308,6 +350,76 @@ func _process(delta: float) -> void:
 		w.t += delta
 		w.x += WALK_SPEED * delta
 	_walkers = _walkers.filter(func(w): return w.x < 700.0)
+
+
+# --- 치과 유닛 추가: 옆 유닛 (임시 표시: 아래 줄 작은 창, 동물보건사가 자동 치료) -------------
+
+func _setup_units() -> void:
+	units.clear()
+	for i in GameState.unit_count() - 1:
+		units.append(_new_unit_patient())
+
+
+func _new_unit_patient() -> Dictionary:
+	var sp := _random_animal()
+	var st := _random_stage()
+	var a := GameState.animal_info(sp)
+	var work := 2.0 * float(a.get("teeth", 5)) * float(GameState.stage_info(st).get("work", 1.0)) * float(a.get("work", 1.0))
+	return {"sp": sp, "stage": st, "work": work, "done": 0.0, "pop": 9.0}
+
+
+## 한 마리 다 치료하면 본 유닛과 같은 계산으로 코인 (깎은 양 + 이빨 보너스 + 치료 완료 보너스)
+func unit_reward(u: Dictionary) -> float:
+	var teeth := 2.0 * float(GameState.animal_info(u.sp).get("teeth", 5))
+	var raw := float(u.work) * float(GameState.balance.get("coin_per_work", 2.0)) \
+			+ teeth * float(GameState.balance.get("tooth_bonus", 2)) + float(GameState.balance.get("patient_bonus", 5))
+	return raw * patient_mult(u.sp, int(u.stage)) * (1.0 + GameState.insurance_rate())
+
+
+func _update_units(delta: float) -> void:
+	if units.size() != GameState.unit_count() - 1:
+		while units.size() < GameState.unit_count() - 1:
+			units.append(_new_unit_patient())
+		units.resize(GameState.unit_count() - 1)
+	var speed := GameState.helper_speed() * HELPER_EFF
+	for i in units.size():
+		var u: Dictionary = units[i]
+		u.pop += delta
+		if not _running and _next_delay < 0.0:
+			continue
+		if speed <= 0.0:
+			continue
+		u.done += speed * stage_penalty(int(u.stage)) * delta
+		if u.done >= u.work:
+			var c := unit_reward(u)
+			var box := _unit_rect(i)
+			_add_coins(c, box.get_center(), true)
+			_popup(box.position + Vector2(UNIT_BOX.x / 2, -6), "", "+%s" % GameState.format_number(c), COL_MINT)
+			units[i] = _new_unit_patient()
+			units[i].pop = 0.0
+
+
+func _unit_rect(i: int) -> Rect2:
+	return Rect2(UNIT_POS + Vector2(i * (UNIT_BOX.x + 4), 0), UNIT_BOX)
+
+
+func _draw_units() -> void:
+	for i in units.size():
+		var u: Dictionary = units[i]
+		var r := _unit_rect(i)
+		_canvas.draw_rect(r, Color("2c3350"))
+		_canvas.draw_rect(r, Color("7cc4f0") if u.pop > 0.3 else COL_YELLOW, false, 1.0)
+		var key := "sit_" + String(u.sp)
+		var tex: Texture2D = _tex.get(key)
+		if tex != null:
+			var sc := minf(1.0, 20.0 / tex.get_height())
+			_canvas.draw_texture_rect(tex, Rect2(r.position + Vector2(2, 2), tex.get_size() * sc), false)
+		_text(r.position + Vector2(24, 10), "%d단계" % int(u.stage), 7, COL_SUB)
+		var f := clampf(float(u.done) / maxf(0.001, float(u.work)), 0.0, 1.0)
+		_canvas.draw_rect(Rect2(r.position + Vector2(24, 15), Vector2(17, 4)), COL_NAVY)
+		_canvas.draw_rect(Rect2(r.position + Vector2(24, 15), Vector2(17 * f, 4)), COL_MINT)
+		if GameState.helper_count() == 0:
+			_text(r.position + Vector2(2, 24), "보건사 필요", 7, COL_YELLOW)
 
 
 ## 동물보건사: 지금 면의 치석 한 칸을 골라 그 자리를 자동으로 깎음
@@ -335,8 +447,10 @@ func _draw_game() -> void:
 	# 위쪽 바 왼쪽 제목 자리를 "N일차 진료 · 환자 이름" 으로
 	var title_rect := Rect2(BAR_POS + Vector2(8, 5), Vector2(186, 17))
 	_canvas.draw_rect(title_rect, COL_NAVY)
-	_text(BAR_POS + Vector2(17, 17), "%s  %s" % [tr("HUD_TITLE") % GameState.day, SPECIES_NAMES.get(patient, "")],
-			11, COL_TEXT, 172.0, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(BAR_POS + Vector2(13, 17), "%s · %s · %s" % [tr("HUD_TITLE") % GameState.day, SPECIES_NAMES.get(patient, ""),
+			GameState.stage_info(patient_stage).get("name", "")], 9, COL_TEXT, 180.0, HORIZONTAL_ALIGNMENT_CENTER)
+	if stage_penalty(patient_stage) < 1.0 and _running:
+		_text(Vector2(170, 76), "이 치석은 지금 도구로는 잘 안 깎여요 (도구 교체 필요)", 9, COL_YELLOW, 300.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_hud() -> void:
@@ -368,6 +482,7 @@ func _draw_hud() -> void:
 	if GameState.helper_count() > 0:
 		_text(Vector2(right - 380, 340), tr("HUD_HELPERS") % GameState.helper_count(), 10, COL_MINT, 160.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		_draw_helper_tool()
+	_draw_units()
 	_draw_hint()
 	for c in _coin_fx:
 		_draw_coin(c.pos, float(c.age))
