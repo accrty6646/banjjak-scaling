@@ -180,7 +180,7 @@ func _run() -> void:
 	g._update_units(0.1)
 	_check(g.today_earned > earned2 and g.units[0].done < 0.01, "unit patient finished and paid")
 	# 새로 병원 열기
-	gs.run_total = 2000000.0
+	gs.run_total = 5000000.0
 	gs.coins = 5
 	_check(gs.can_prestige() and gs.prestige_reward() >= 5, "prestige ready reward=%d" % gs.prestige_reward())
 	main.open_new_clinic()
