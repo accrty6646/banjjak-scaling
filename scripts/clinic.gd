@@ -80,8 +80,8 @@ func _build_settlement() -> void:
 	box.set_corner_radius_all(4)
 	box.set_content_margin_all(7)
 	_panel.add_theme_stylebox_override("panel", box)
-	_panel.position = Vector2(90, 6)
-	_panel.custom_minimum_size = Vector2(460, 0)
+	_panel.position = Vector2(8, 4)
+	_panel.custom_minimum_size = Vector2(624, 0)
 	_layer.add_child(_panel)
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 1)
@@ -141,10 +141,7 @@ func _show_settlement() -> void:
 				GameState.format_number(float(GameState.balance.get("prestige", {}).get("min_total", 0)))]
 	if goal != "":
 		_box.add_child(_label(goal, 9, COL_SUB))
-	_box.add_child(HSeparator.new())
-	for id in GameState.upgrade_ids():
-		_box.add_child(_upgrade_row(id))
-	_box.add_child(HSeparator.new())
+	_box.add_child(_upgrade_tree())
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	var next := _button(tr("SETTLE_NEXT"), 13)
@@ -220,6 +217,99 @@ func _show_office() -> void:
 	_box.add_child(open)
 	_layer.visible = true
 	_panel.reset_size()
+
+
+## 업그레이드 나무: 갈래(손 도구 / 동물보건사 / 병원 운영)마다 한 줄기. 위 항목을 올려야 아래 항목이 열림
+const GROUP_NAMES := {"tool": "손 도구", "staff": "동물보건사", "clinic": "병원 운영"}
+
+
+func _upgrade_tree() -> HBoxContainer:
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 6)
+	for g in ["tool", "staff", "clinic"]:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 0)
+		col.custom_minimum_size = Vector2(200, 0)
+		var head := _label(GROUP_NAMES[g], 11, GROUP_COLORS[g])
+		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(head)
+		var first := true
+		for id in GameState.upgrade_ids():
+			if String(GameState.get_upgrade(id).get("group", "")) != g:
+				continue
+			if not first:
+				var line := ColorRect.new()
+				line.color = GROUP_COLORS[g] if not GameState.is_locked(id) else Color(COL_SUB, 0.25)
+				line.custom_minimum_size = Vector2(2, 5)
+				line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				col.add_child(line)
+			first = false
+			col.add_child(_upgrade_node(id, g))
+		cols.add_child(col)
+	return cols
+
+
+func _upgrade_node(id: String, g: String) -> PanelContainer:
+	var u := GameState.get_upgrade(id)
+	var locked := GameState.is_locked(id)
+	var card := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COL_NAVY if not locked else Color(COL_NAVY, 0.5)
+	sb.border_color = GROUP_COLORS[g] if not locked else Color(COL_SUB, 0.25)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
+	sb.set_content_margin_all(2)
+	sb.content_margin_left = 3
+	card.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	card.add_child(row)
+	var icon_path := "res://assets/ui/upgrade_%s.png" % id
+	if ResourceLoader.exists(icon_path):
+		var icon := TextureRect.new()
+		icon.texture = load(icon_path)
+		icon.custom_minimum_size = Vector2(20, 20)
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		icon.modulate = Color.WHITE if not locked else Color(1, 1, 1, 0.3)
+		row.add_child(icon)
+	var texts := VBoxContainer.new()
+	texts.add_theme_constant_override("separation", -3)
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	texts.add_child(_label("%s %s" % [tr(u.name_key), tr("UPG_LEVEL") % GameState.level(id)], 9, COL_TEXT if not locked else Color(COL_SUB, 0.5)))
+	var desc_text := tr(u.desc_key)
+	if id == "tool":
+		desc_text = tr("TOOL_3") if GameState.is_maxed(id) else desc_text % tr("TOOL_%d" % (GameState.tool_tier() + 1))
+	elif id == "hospital":
+		var hs: Array = GameState.balance.get("hospitals", [])
+		desc_text = "최대" if GameState.is_maxed(id) else desc_text % hs[mini(GameState.hospital_stage() + 1, hs.size() - 1)].name
+	elif id == "unit" and GameState.is_maxed(id) and GameState.level("unit") < 3:
+		desc_text = "병원을 확장하면 자리가 생겨요"
+	if locked:
+		var req: Dictionary = u.requires
+		desc_text = "%s Lv.%d 필요" % [tr(GameState.get_upgrade(String(req.id)).name_key), int(req.level)]
+	var d := _label(desc_text, 7, COL_SUB if not locked else Color(COL_SUB, 0.5))
+	d.autowrap_mode = TextServer.AUTOWRAP_OFF
+	d.clip_text = true
+	d.custom_minimum_size = Vector2(110, 0)
+	texts.add_child(d)
+	row.add_child(texts)
+	var buy_text := "잠김" if locked else (tr("UPG_MAX") if GameState.is_maxed(id) else GameState.format_number(GameState.cost(id)))
+	var buy := _button(buy_text, 9)
+	buy.custom_minimum_size = Vector2(46, 0)
+	buy.disabled = not GameState.can_buy(id)
+	if GameState.can_buy(id):
+		var ready := (buy.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
+		ready.bg_color = COL_YELLOW
+		buy.add_theme_stylebox_override("normal", ready)
+		buy.add_theme_color_override("font_color", COL_NAVY)
+	else:
+		buy.add_theme_color_override("font_disabled_color", Color(COL_SUB, 0.5))
+	buy.pressed.connect(func():
+		if GameState.buy(id):
+			Sfx.play("menu_select")
+			_show_settlement())
+	row.add_child(buy)
+	return card
 
 
 func _upgrade_row(id: String) -> HBoxContainer:

@@ -11,26 +11,26 @@ SETTLE_WALLET,보유 코인: %s,Coins: %s
 SETTLE_NEXT,다음 날 진료 시작,Start next day
 HINT_SCRUB,마우스 왼쪽 버튼을 누른 채 움직여 치석을 문질러요,Hold the left mouse button and move to scrub off tartar
 HINT_FLIP,Q 또는 오른쪽 클릭: 반대쪽 면,Q or right click: other side
-UPG_SCALER,스케일러 강화,Sharper scaler
-UPG_SCALER_DESC,깎는 속도 +20%,Scraping speed +20%
+UPG_SCALER,긁는 속도,Scraping speed
+UPG_SCALER_DESC,긁는 속도 +15%,Scraping speed +15%
 UPG_TIP,꼼꼼한 마무리,Careful finish
 UPG_TIP_DESC,이빨 보너스 2배 확률 +2%,Double tooth bonus chance +2%
 UPG_TOOL,도구 교체,Upgrade tool
-UPG_TOOL_DESC,깎는 속도 ×2 · 다음: %s,Scraping speed x2 · Next: %s
+UPG_TOOL_DESC,힘·범위·속도 크게 상승 · 다음: %s,Big power/range/speed boost · Next: %s
 TOOL_1,소닉 스케일러,Sonic scaler
 TOOL_2,초음파 스케일러,Ultrasonic scaler
 TOOL_3,레이저 스케일러,Laser scaler
-UPG_TRAINING,동물보건사 교육,Vet tech training
-UPG_TRAINING_DESC,모든 동물보건사 속도 +25%,All vet techs +25% speed
+UPG_TRAINING,보건사 속도,Vet tech speed
+UPG_TRAINING_DESC,긁는 속도와 이동 속도 +25%,Scrape and move speed +25%
 UPG_WAITING,대기실 정리,Tidy waiting room
 UPG_WAITING_DESC,다음 환자 대기 -0.1초,Next patient wait -0.1s
 UPG_INSURANCE,의료 보험,Pet insurance
 UPG_INSURANCE_DESC,환자마다 번 코인의 +5%를 보험금으로,+5% of each patient's coins as insurance
 SETTLE_SUMMARY,오늘 +%s  ·  환자 %d마리  ·  보유 %s,Today +%s  ·  %d patients  ·  Coins %s
 UPG_HOURS,진료 시간 연장,Longer hours
-UPG_HOURS_DESC,하루 진료 시간 +10초,Workday +10 seconds
+UPG_HOURS_DESC,하루 진료 시간 +5초,Workday +5 seconds
 UPG_HELPER,동물보건사 고용,Hire a vet tech
-UPG_HELPER_DESC,자동으로 치석을 깎음,Scrapes tartar automatically
+UPG_HELPER_DESC,보조 스케일러 +1 (처음엔 서툴러요),+1 helper scaler (clumsy at first)
 UPG_MAX,최대,Max
 UPG_LEVEL,Lv.%d,Lv.%d
 UPG_BUY,%s 코인,%s coins
@@ -38,3 +38,9 @@ UPG_HOSPITAL,병원 확장,Expand clinic
 UPG_HOSPITAL_DESC,수입 배율 상승 · 유닛 자리 +1 · 다음: %s,Income up · +1 unit slot · Next: %s
 UPG_UNIT,치과 유닛 추가,Add dental unit
 UPG_UNIT_DESC,동물보건사가 옆 유닛 환자도 치료,Vet techs treat patients on extra units
+UPG_POWER,긁는 힘,Scraping power
+UPG_POWER_DESC,단단한 치석도 잘 깎임 (힘 +0.25),Hard tartar comes off easier (+0.25)
+UPG_RANGE,긁는 범위,Scraping range
+UPG_RANGE_DESC,한 번에 긁는 넓이 증가,Wider scraping area
+UPG_FOCUS,보건사 꼼꼼함,Vet tech focus
+UPG_FOCUS_DESC,헤매지 않고 치석을 바로 찾아감,Finds tartar without wandering

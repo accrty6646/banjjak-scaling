@@ -1,54 +1,58 @@
 """30분 흐름 확인용 경제 시뮬레이션 (임시 모델). 실행: python3 tools/sim_progress.py [플레이어 속도, 기본 0.2]
-  플레이어가 정산마다 도구 교체, 병원 확장, 유닛 추가를 먼저 사고 나머지는 가장 싼 것부터 산다고 가정."""
-import json, math, random, sys
-b = json.load(open(__import__('os').path.join(__import__('os').path.dirname(__file__), '..', 'data', 'balance.json')))
+  플레이어 깎는 양(작업량/초) = 속도 P × 긁는 속도 배율 × (힘/단단함)² × (범위/6)²
+  정산마다 도구 교체 > 병원 확장 > 유닛 > 가장 싼 것 순으로 삼 (잠긴 항목은 못 삼)."""
+import json, math, random, sys, os
+b = json.load(open(os.path.join(os.path.dirname(__file__), '..', 'data', 'balance.json')))
 U = {u['id']: u for u in b['upgrades']}
 ST = {s['id']: s for s in b['tartar_stages']}
 AN = {a['id']: a for a in b['animals']}
 HS = b['hospitals']
-P = float(sys.argv[1]) if len(sys.argv) > 1 else 0.2   # player work/sec per scrape_mult
-OVER = 12.0   # settlement seconds
-TRAVEL = 0.6  # seconds per tooth moving around
+P = float(sys.argv[1]) if len(sys.argv) > 1 else 0.2
+OVER, TRAVEL = 12.0, 0.6
 random.seed(1)
 lv = {k: 0 for k in U}; coins = 0; run = 0.0; t = 0.0; day = 0
-def cost(i): return int(U[i]['base_cost'] * U[i]['growth'] ** lv[i])
+cost = lambda i: int(U[i]['base_cost'] * U[i]['growth'] ** lv[i])
+def locked(i):
+    r = U[i].get('requires'); return bool(r) and lv[r['id']] < r['level']
 def maxed(i):
     if i == 'unit': return lv[i] >= lv['hospital']
     return 'max_level' in U[i] and lv[i] >= U[i]['max_level']
-def mult(): return b['base_scrape_mult'] * (1 + lv['scaler'] * 0.2) * 2 ** lv['tool']
-def helper(): return lv['helper'] * b['helper_speed'] * (1 + lv['training'] * 0.25)
-def maxst(): return max([s['id'] for s in ST.values() if run >= s['unlock']] + [1])
-def animals(): return [a for a in AN.values() if run >= a['unlock']]
-def pen(st): return b['tool_penalty'] ** max(0, ST[st]['tool'] - lv['tool'])
-def pmult(a, st): return ST[st]['reward'] * a['reward'] * HS[lv['hospital']]['mult']
+mult = lambda: b['base_scrape_mult'] * (1 + lv['scaler'] * U['scaler']['effect']) * b['tool_speed'] ** lv['tool']
+power = lambda: b['base_power'] + lv['power'] * U['power']['effect'] + lv['tool'] * b['tool_power']
+radius = lambda: b['base_radius'] + lv['range'] * U['range']['effect'] + lv['tool'] * b['tool_radius']
+area = lambda: min(2.0, (radius() / 6.0) ** 2)
+eff = lambda st: min(1.5, (power() / ST[st]['hardness']) ** 2)
+hspeed = lambda: b['helper_speed'] * (1 + lv['training'] * U['training']['effect'])
+focus = lambda: min(1.0, 0.3 + lv['focus'] * U['focus']['effect'])
+helper = lambda: lv['helper'] * hspeed() * (0.4 + 0.6 * focus())
+maxst = lambda: max([s['id'] for s in ST.values() if run >= s['unlock']] + [1])
+animals = lambda: [a for a in AN.values() if run >= a['unlock']]
+pmult = lambda a, st: ST[st]['reward'] * a['reward'] * HS[lv['hospital']]['mult']
 def stage():
     m = maxst(); return m if m <= 1 or random.random() < 0.6 else random.randint(1, m - 1)
 events = []; seen = set()
 def ev(s):
     if s not in seen: seen.add(s); events.append((round(t / 60, 1), day, s))
-while t < 60 * 45:
+while t < 60 * 40:
     day += 1
-    L = b['day_length_sec'] + lv['hours'] * 10
+    L = b['day_length_sec'] + lv['hours'] * U['hours']['effect']
     dt = 0; earned = 0
     delay = max(0.2, b['next_patient_delay_sec'] - lv['waiting'] * 0.1)
     while dt < L:
         a = random.choice(animals()); st = stage()
         work = 2 * a['teeth'] * ST[st]['work'] * a['work']
-        rate = (P * mult() + helper() * 0.7) * pen(st)
-        T = work / rate + a['teeth'] * 2 * TRAVEL / max(1, lv['tool'] + 1) ** 0.5 + delay
+        rate = (P * mult() + helper()) * eff(st) * area()
+        T = work / rate + a['teeth'] * 2 * TRAVEL / math.sqrt(area()) + delay
         frac = min(1, (L - dt) / T)
-        raw = work * b['coin_per_work'] * frac + (a['teeth'] * 2 * b['tooth_bonus'] * (1 + lv['tip'] * 0.02) + b['patient_bonus']) * (1 if frac >= 1 else frac * 0.5)
-        earned += raw * pmult(a, st) * (1 + lv['insurance'] * 0.05 * (frac >= 1))
+        earned += (work * b['coin_per_work'] * frac + (a['teeth'] * 2 * b['tooth_bonus'] + b['patient_bonus']) * (1 if frac >= 1 else frac * 0.3)) * pmult(a, st) * (1 + lv['insurance'] * 0.05 * (frac >= 1))
         dt += T
-    # extra units
     for i in range(lv['unit']):
-        if helper() <= 0: break
+        if lv['helper'] <= 0: break
         a = random.choice(animals()); st = stage()
         work = 2 * a['teeth'] * ST[st]['work'] * a['work']
-        r = helper() * 0.7 * pen(st)
-        n = L * r / work
-        raw = work * 2 + a['teeth'] * 4 + 5
-        earned += n * raw * pmult(a, st) * (1 + lv['insurance'] * 0.05)
+        r = lv['helper'] * hspeed() * 0.35 * (0.5 + 0.5 * focus()) * eff(st) * area()
+        earned += L * r / work * (work * b['coin_per_work'] + a['teeth'] * 4 + 5) * pmult(a, st)
+    if day == 1: ev('day1 earned %d' % earned)
     t += L + OVER
     coins += int(earned); run += int(earned)
     for s in ST.values():
@@ -56,16 +60,13 @@ while t < 60 * 45:
     for a in AN.values():
         if run >= a['unlock']: ev(a['id'])
     if run >= b['prestige']['min_total']: ev('PRESTIGE ready (golden %d)' % int(math.sqrt(run / b['prestige']['divisor'])))
-    # buy: priority tool, hospital, unit, then cheapest
     while True:
-        opts = [i for i in U if not maxed(i) and cost(i) <= coins]
+        opts = [i for i in U if not locked(i) and not maxed(i) and cost(i) <= coins]
         if not opts: break
         pr = [i for i in ('tool', 'hospital', 'unit') if i in opts]
-        # save for tool if within reach (2 days)?
         pick = pr[0] if pr else min(opts, key=cost)
         coins -= cost(pick); lv[pick] += 1
-        ev('%s %d' % (pick, lv[pick]) if pick in ('tool', 'hospital', 'unit') or (pick == 'helper' and lv[pick] == 1) else 'x')
-print('P', P)
+        ev('%s %d' % (pick, lv[pick]) if pick in ('tool', 'hospital', 'unit') or lv[pick] == 1 else 'x')
 for e in events:
     if e[2] != 'x': print(e)
 print('final day', day, 'min', round(t / 60, 1), 'run', run, lv)

@@ -685,9 +685,14 @@ func side_left(s: int) -> float:
 	return left / maxf(0.001, float(_side_work[s]))
 
 
+## 긁는 범위 (인크리멘탈판에서 업그레이드로 바꿈)
+func _scrape_radius(tip: Dictionary) -> float:
+	return float(tip["radius"])
+
+
 func _scrape(lp: Vector2, delta: float) -> void:
 	var tip: Dictionary = TIPS[tip_id]
-	var radius := float(tip["radius"])
+	var radius := _scrape_radius(tip)
 	var power := float(tip["power"])
 	var leaves_residue: bool = tip["residue"]
 	var cells: Dictionary = _cells[_side]

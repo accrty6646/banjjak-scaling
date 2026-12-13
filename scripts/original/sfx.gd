@@ -3,7 +3,7 @@ extends Node
 ## 소리 파일은 tools/build_sfx.py 로 만든 assets/audio/sfx_*.wav 입니다.
 
 const MASTER_DB := -3.0   # 전체 효과음 볼륨 (낮추려면 더 작은 음수로)
-const POOL_SIZE := 6      # 동시에 겹쳐 재생할 수 있는 소리 수
+const POOL_SIZE := 16     # 동시에 겹쳐 재생할 수 있는 소리 수 (인크리멘탈판: 타격음·코인 소리가 많아 6 → 16)
 const SOUNDS := {
 	"done": "res://assets/audio/sfx_done.wav",
 	"place": "res://assets/audio/sfx_place.wav",
@@ -30,6 +30,7 @@ const SOUNDS := {
 
 var _streams := {}
 var _players: Array[AudioStreamPlayer] = []
+var _started := {}                     # player -> 재생 시작 시각 (빈 자리가 없을 때 가장 오래된 소리를 끊음)
 
 
 func _ready() -> void:
@@ -52,10 +53,14 @@ func play(sound_name: String, volume_db := 0.0) -> void:
 	player.stream = _streams[sound_name]
 	player.volume_db = MASTER_DB + volume_db
 	player.play()
+	_started[player] = Time.get_ticks_msec()
 
 
 func _find_free_player() -> AudioStreamPlayer:
+	var oldest := _players[0]
 	for player in _players:
 		if not player.playing:
 			return player
-	return _players[0]
+		if int(_started.get(player, 0)) < int(_started.get(oldest, 0)):
+			oldest = player
+	return oldest

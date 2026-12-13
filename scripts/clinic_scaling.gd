@@ -47,7 +47,9 @@ var _stage_colors: Array = []
 var units: Array = []
 const UNIT_BOX := Vector2(44, 26)
 const UNIT_POS := Vector2(196, 306)    # 아래 줄 첫 미니 창 왼쪽 위
-const HELPER_EFF := 0.7                # 동물보건사가 한 칸 자리에서 실제 깎는 비율 (가장자리 칸 때문)
+const UNIT_HELPER_EFF := 0.35          # 옆 유닛: 화면 밖이라 보건사 효율을 간단히 계산 (돌아다니는 시간 포함)
+## 동물보건사 한 명 = 화면에 계속 보이는 보조 스케일러 하나. {pos(입 그림 좌표), target, has_target, wander_t}
+var helpers: Array = []
 var _walkers: Array = []               # 치료 끝나고 걸어 나가는 동물 {sp, x, t}
 const WALLET_POS := Vector2(600, 316)  # 코인이 날아가 닿는 곳 (오른쪽 아래 "오늘 +N")
 const COIN_POP_TIME := 0.3             # 튀어 오르는 시간
@@ -66,6 +68,7 @@ var _buzz_streams := {}                # 도구별 작동음
 var _buzz_tool := ""
 var _manual_t := 0.0                   # 수동: 누른 순간부터 잰 시간 (긁기 박자)
 var _was_pressing := false
+var _stroke_sounded := false          # 수동: 이번 당기기에 긁는 소리를 냈는지
 var _helper_scraping := false                  # 방금 쓴 긁는 소리 번호 (같은 소리 연속 방지)
 var _buzz_var_t := 0.0                 # 진동음 무작위 변화 간격
 var _buzz_var := 1.0                   # 지금 높낮이 배율 (목표)
@@ -157,6 +160,10 @@ func _generate_tartar(s: int, rng: RandomNumberGenerator) -> void:
 	super._generate_tartar(s, rng)
 
 
+func _scrape_radius(tip: Dictionary) -> float:
+	return GameState.scrape_radius()          # 동물보건사도 같은 도구를 씀
+
+
 func _kind_colors() -> Array:
 	return _stage_colors if _stage_colors.size() == 3 else KIND_COLORS
 
@@ -175,10 +182,9 @@ func _random_stage() -> int:
 	return randi_range(1, top - 1)
 
 
-## 치석 단계가 요구하는 도구보다 낮으면 깎는 속도가 크게 줄어듦 (단계마다 ×0.35)
+## 긁는 힘 ÷ 치석 단단함 으로 정해지는 깎이는 효율 (GameState.hardness_eff)
 func stage_penalty(stage: int) -> float:
-	var need := int(GameState.stage_info(stage).get("tool", 0))
-	return pow(float(GameState.balance.get("tool_penalty", 0.35)), maxi(0, need - GameState.tool_tier()))
+	return GameState.hardness_eff(stage)
 
 
 ## 이 환자에게서 나오는 모든 코인에 곱하는 배율: 치석 단계 × 동물 × 병원·원장 경력
@@ -219,7 +225,8 @@ func _scrape(lp: Vector2, delta: float) -> void:
 			return
 		delta /= 0.7
 	var before := _removed_work
-	super._scrape(lp, delta * GameState.scrape_mult() * stage_penalty(patient_stage))
+	var spd := GameState.helper_speed() if _helper_scraping else GameState.scrape_mult()
+	super._scrape(lp, delta * spd * stage_penalty(patient_stage))
 	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)), _screen(lp, _side))
 
 
@@ -381,7 +388,7 @@ func _update_units(delta: float) -> void:
 		while units.size() < GameState.unit_count() - 1:
 			units.append(_new_unit_patient())
 		units.resize(GameState.unit_count() - 1)
-	var speed := GameState.helper_speed() * HELPER_EFF
+	var speed := GameState.helper_count() * GameState.helper_speed() * UNIT_HELPER_EFF * (0.5 + 0.5 * GameState.helper_focus())
 	for i in units.size():
 		var u: Dictionary = units[i]
 		u.pop += delta
@@ -422,20 +429,65 @@ func _draw_units() -> void:
 			_text(r.position + Vector2(2, 24), "보건사 필요", 7, COL_YELLOW)
 
 
-## 동물보건사: 지금 면의 치석 한 칸을 골라 그 자리를 자동으로 깎음
+## 동물보건사: 한 명마다 보조 스케일러 하나가 입 안을 돌아다니며 치석을 긁음 (항상 화면에 보임).
+## 꼼꼼함이 낮으면 엉뚱한 이빨로 가서 잠깐 헤매다 다시 찾음. 속도 업그레이드로 긁기·이동이 빨라짐
 func _update_helpers(delta: float) -> void:
-	var speed := GameState.helper_speed()
-	if speed <= 0.0 or not _running or _counting > 0.0 or _flip_t >= 0.0:
-		return
-	var cells: Dictionary = _cells[_side]
-	if cells.is_empty():
-		return
-	if not cells.has(_auto_cell):
-		_auto_cell = cells.keys().pick_random()
-	var lp := Vector2(_auto_cell * CELL) + Vector2(1.5, 1.5)
-	_helper_scraping = true
-	_scrape(lp, delta * speed / GameState.scrape_mult())
-	_helper_scraping = false
+	while helpers.size() < GameState.helper_count():
+		var start := Vector2(_mw * (0.3 + 0.4 * randf()), _mh * 0.5) if _mw > 0 else Vector2.ZERO
+		helpers.append({"pos": start, "target": start, "has_target": false, "wander_t": 0.0, "scraping": false})
+	if helpers.size() > GameState.helper_count():
+		helpers.resize(GameState.helper_count())
+	var active := _running and _counting <= 0.0 and _flip_t < 0.0
+	for h in helpers:
+		h.scraping = false
+		if not active:
+			continue
+		var cells: Dictionary = _cells[_side]
+		if cells.is_empty():
+			continue
+		var cell := Vector2i((Vector2(h.target) / CELL).floor())
+		var target_ok: bool = h.has_target and (cells.has(cell) or float(h.wander_t) > 0.0)
+		if not target_ok:
+			_pick_helper_target(h, cells)
+		var to: Vector2 = Vector2(h.target) - Vector2(h.pos)
+		var step := GameState.helper_move() * delta
+		if to.length() > step:
+			h.pos = Vector2(h.pos) + to.normalized() * step
+			continue
+		h.pos = h.target
+		if float(h.wander_t) > 0.0:
+			h.wander_t = float(h.wander_t) - delta          # 헤매는 중: 치석 없는 곳에서 잠깐 머뭇
+			if float(h.wander_t) <= 0.0:
+				h.has_target = false
+			continue
+		h.scraping = true
+		_helper_scraping = true
+		_scrape(h.pos, delta)
+		_helper_scraping = false
+
+
+func _pick_helper_target(h: Dictionary, cells: Dictionary) -> void:
+	h.has_target = true
+	h.wander_t = 0.0
+	if randf() < GameState.helper_focus():
+		# 가장 가까운 치석 칸
+		var best := Vector2.ZERO
+		var best_d := INF
+		for c in cells:
+			var p := Vector2(c * CELL) + Vector2(1.5, 1.5)
+			var d := p.distance_squared_to(h.pos)
+			if d < best_d:
+				best_d = d
+				best = p
+		h.target = best
+	elif not _tooth_cells.is_empty() and randf() < 0.6:
+		# 엉뚱한 이빨로 가서 잠깐 헤맴
+		var t: Array = _tooth_cells[_tooth_cells.keys().pick_random()]
+		h.target = Vector2(t.pick_random() * CELL) + Vector2(1.5, 1.5)
+		h.wander_t = randf_range(0.4, 0.9)
+	else:
+		# 아무 치석 칸 (멀 수도 있음)
+		h.target = Vector2(cells.keys().pick_random() * CELL) + Vector2(1.5, 1.5)
 
 
 # --- 화면 ---------------------------------------------------------------------
@@ -449,8 +501,8 @@ func _draw_game() -> void:
 	_canvas.draw_rect(title_rect, COL_NAVY)
 	_text(BAR_POS + Vector2(13, 17), "%s · %s · %s" % [tr("HUD_TITLE") % GameState.day, SPECIES_NAMES.get(patient, ""),
 			GameState.stage_info(patient_stage).get("name", "")], 9, COL_TEXT, 180.0, HORIZONTAL_ALIGNMENT_CENTER)
-	if stage_penalty(patient_stage) < 1.0 and _running:
-		_text(Vector2(170, 76), "이 치석은 지금 도구로는 잘 안 깎여요 (도구 교체 필요)", 9, COL_YELLOW, 300.0, HORIZONTAL_ALIGNMENT_CENTER)
+	if stage_penalty(patient_stage) < 0.5 and _running:
+		_text(Vector2(170, 76), "치석이 단단해서 잘 안 깎여요 (긁는 힘이 더 필요)", 9, COL_YELLOW, 300.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_hud() -> void:
@@ -523,16 +575,19 @@ func _draw_hint() -> void:
 
 ## 동물보건사가 깎고 있는 자리에 작은 스케일러 (반투명)
 func _draw_helper_tool() -> void:
-	if not _running or _counting > 0.0 or _flip_t >= 0.0 or not (_cells[_side] as Dictionary).has(_auto_cell):
+	if _mw == 0:
 		return
-	var p := _screen(Vector2(_auto_cell * CELL) + Vector2(1.5, 1.5), _side)
-	var key := "scaler_universal_%d" % (int(_anim * 30.0) % 4 + 1)
-	if not _tex.has(key):
-		key = "scaler_1"
-	var tex: Texture2D = _tex.get(key)
-	if tex == null:
-		return
-	_blit(key, p + Vector2(30, -12) * 0.6, Vector2(0.6, 0.6), Color(1, 1, 1, 0.7), SCALER_ANGLE)
+	for i in helpers.size():
+		var h: Dictionary = helpers[i]
+		var p := _screen(h.pos, _side)
+		var frame := (int(_anim * 30.0) + i) % 4 + 1 if h.scraping else 1
+		var key := "scaler_universal_%d" % frame
+		if not _tex.has(key):
+			key = "scaler_1"
+		if not _tex.has(key):
+			continue
+		var tint := Color(0.85, 0.95, 1.0, 0.9)
+		_blit(key, p + Vector2(30, -12) * 0.6, Vector2(0.6, 0.6), tint, SCALER_ANGLE)
 
 
 ## 비버테일 팁은 처음엔 없음 (나중에 아이템으로 넣을 수 있게 원본 코드는 그대로 둠). 팁 버튼도 숨김
@@ -622,7 +677,11 @@ func _update_tool_sound(delta: float) -> void:
 			_manual_t += delta
 		var stroke_start := pressing and (_manual_phase() < before_ph)
 		_was_pressing = pressing
-		if stroke_start and _tip_on_tartar():
+		if stroke_start:
+			_stroke_sounded = false
+		# 당기는 동안(앞 70%) 처음 치석에 닿는 순간 한 번 소리 (박자 시작에 치석 밖이었어도 빠지지 않게)
+		if pressing and not _stroke_sounded and _manual_phase() < 0.7 and _tip_on_tartar():
+			_stroke_sounded = true
 			var pick := randi_range(1, 5)
 			if pick >= _last_scrape:
 				pick += 1                              # 1~6 중 방금 것만 빼고 무작위

@@ -56,17 +56,33 @@ func _run() -> void:
 	# 동물보건사 자동 치료
 	gs.levels["helper"] = 4
 	var work_before: float = g._removed_work
-	await create_timer(1.0).timeout
+	gs.levels["focus"] = 6
+	await create_timer(3.0).timeout
 	_check(g._removed_work > work_before, "helper did not scrape")
+	gs.levels["focus"] = 0
 	# 스케일러 강화 배율
-	gs.levels["scaler"] = 5
-	_check(is_equal_approx(gs.scrape_mult(), 4.0), "scrape_mult=%f" % gs.scrape_mult())
+	gs.levels["scaler"] = 4
+	_check(is_equal_approx(gs.scrape_mult(), 2.0 * 1.6), "scrape_mult=%f" % gs.scrape_mult())
+	# 긁는 힘, 범위, 단단함
+	_check(is_equal_approx(gs.power(), 1.0) and is_equal_approx(gs.scrape_radius(), 3.0), "base power/radius")
+	_check(gs.hardness_eff(1) < 0.3, "start tartar hard eff=%f" % gs.hardness_eff(1))
+	gs.levels["power"] = 4
+	gs.levels["range"] = 5
+	_check(is_equal_approx(gs.hardness_eff(1), 1.0) and is_equal_approx(gs.scrape_radius(), 6.0), "power/range up")
+	gs.levels["power"] = 0
+	gs.levels["range"] = 0
+	# 업그레이드 나무: 앞 단계가 있어야 열림
+	_check(gs.is_locked("tip") and gs.is_locked("focus") and not gs.is_locked("power"), "tree locks")
+	gs.coins = 100000
+	_check(not gs.buy("tip"), "locked buy")
+	gs.coins = 0
+	_check(g.helpers.size() == 4, "helper scalers=%d" % g.helpers.size())
 	# 비버테일 팁 없음
 	g._toggle_tip()
 	_check(g.tip_id == "universal", "tip changed to %s" % g.tip_id)
 	# 하루 길이: 기본 60초, 진료 시간 연장으로 늘어남, 최대 레벨
-	_check(is_equal_approx(gs.day_length(), 30.0), "day_length=%f" % gs.day_length())
-	gs.levels["hours"] = 15
+	_check(is_equal_approx(gs.day_length(), 15.0), "day_length=%f" % gs.day_length())
+	gs.levels["hours"] = 33
 	_check(is_equal_approx(gs.day_length(), 180.0), "day_length max=%f" % gs.day_length())
 	gs.coins = 999999999
 	_check(gs.is_maxed("hours") and not gs.can_buy("hours") and not gs.buy("hours"), "hours max not enforced")
@@ -74,11 +90,11 @@ func _run() -> void:
 	gs.levels["hours"] = 0
 	# 도구 교체(×2씩, 최대 3), 동물보건사 교육, 대기실 정리, 의료 보험
 	gs.levels["tool"] = 2
-	_check(is_equal_approx(gs.scrape_mult(), 16.0), "tool mult=%f" % gs.scrape_mult())
+	_check(is_equal_approx(gs.scrape_mult(), 3.2 * 2.25) and is_equal_approx(gs.power(), 6.0), "tool mult=%f" % gs.scrape_mult())
 	gs.levels["tool"] = 0
 	gs.levels["helper"] = 2
 	gs.levels["training"] = 2
-	_check(is_equal_approx(gs.helper_speed(), 0.75), "helper_speed=%f" % gs.helper_speed())
+	_check(is_equal_approx(gs.helper_speed(), 0.45), "helper_speed=%f" % gs.helper_speed())
 	gs.levels["helper"] = 0
 	gs.levels["training"] = 0
 	gs.levels["waiting"] = 10
@@ -130,21 +146,24 @@ func _run() -> void:
 	_check(main._layer.visible, "settlement hidden")
 	# 업그레이드 구매
 	gs.coins = 1000
-	var c0: int = gs.cost("scaler")
-	_check(gs.buy("scaler"), "buy scaler")
-	_check(gs.cost("scaler") > c0, "cost did not grow")
+	var c0: int = gs.cost("power")
+	_check(gs.buy("power"), "buy power")
+	_check(gs.cost("power") > c0, "cost did not grow")
+	_check(gs.buy("scaler"), "buy scaler after power")
 	# 다음 날
 	main._on_next_day()
 	await process_frame
 	_check(gs.day == 2 and not main.settling and g._running, "next day")
 	_check(g.today_earned == 0, "today not reset")
 	# 치석·동물 해금 (누적 수익)
+	gs.run_total = 0.0
 	_check(gs.max_stage() == 1 and gs.unlocked_animals().size() == 1, "start unlocks")
 	gs.run_total = 6000.0
 	_check(gs.max_stage() == 3 and gs.unlocked_animals().has("cat") and not gs.unlocked_animals().has("husky"), "unlocks at 6000")
-	_check(g.stage_penalty(3) < 1.0 and is_equal_approx(g.stage_penalty(2), 1.0), "tool penalty for stage 3 with manual")
+	gs.levels["power"] = 0
+	_check(g.stage_penalty(3) < g.stage_penalty(2), "harder stage slower")
 	gs.levels["tool"] = 1
-	_check(is_equal_approx(g.stage_penalty(3), 1.0), "sonic handles stage 3")
+	_check(g.stage_penalty(3) > 0.4, "sonic power helps stage 3")
 	gs.levels["tool"] = 0
 	_check(g.patient_mult("cat", 3) > g.patient_mult("puppy", 1), "patient mult")
 	# 병원 확장, 치과 유닛: 유닛은 병원 자리까지만
@@ -157,7 +176,7 @@ func _run() -> void:
 	g.units.clear()
 	g._update_units(0.0)
 	_check(g.units.size() == 1, "one extra unit")
-	g.units[0].done = g.units[0].work - 0.001
+	g.units[0].done = g.units[0].work - 0.000001
 	g._update_units(0.1)
 	_check(g.today_earned > earned2 and g.units[0].done < 0.01, "unit patient finished and paid")
 	# 새로 병원 열기

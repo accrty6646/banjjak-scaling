@@ -68,12 +68,12 @@ func is_maxed(id: String) -> bool:
 
 
 func can_buy(id: String) -> bool:
-	return not is_maxed(id) and coins >= cost(id)
+	return not is_locked(id) and not is_maxed(id) and coins >= cost(id)
 
 
 func buy(id: String) -> bool:
 	var c := cost(id)
-	if is_maxed(id) or coins < c:
+	if not can_buy(id):
 		return false
 	coins -= c
 	levels[id] = level(id) + 1
@@ -81,10 +81,34 @@ func buy(id: String) -> bool:
 	return true
 
 
-## 스케일러 강화: 깎는 속도 배율 (1 + 레벨 × 0.2)
+## 긁는 속도 배율: 기본 × (1 + 속도 레벨 × 0.15) × 도구 단계마다 ×1.5
 func scrape_mult() -> float:
-	return float(balance.get("base_scrape_mult", 1.0)) * (1.0 + level("scaler") * float(get_upgrade("scaler").get("effect", 0.2))) \
-			* pow(float(get_upgrade("tool").get("effect", 2)), level("tool"))
+	return float(balance.get("base_scrape_mult", 1.0)) * (1.0 + level("scaler") * float(get_upgrade("scaler").get("effect", 0.15))) \
+			* pow(float(balance.get("tool_speed", 1.5)), level("tool"))
+
+
+## 긁는 힘: 치석 단단함과 비교해 얼마나 잘 깎이는지 정함 (기본 + 레벨 × 0.25 + 도구 단계 × 2.5)
+func power() -> float:
+	return float(balance.get("base_power", 1.0)) + level("power") * float(get_upgrade("power").get("effect", 0.25)) \
+			+ level("tool") * float(balance.get("tool_power", 2.5))
+
+
+## 긁는 범위(반지름 px): 처음엔 아주 좁게
+func scrape_radius() -> float:
+	return float(balance.get("base_radius", 3.0)) + level("range") * float(get_upgrade("range").get("effect", 0.6)) \
+			+ level("tool") * float(balance.get("tool_radius", 1.5))
+
+
+## 힘 ÷ 단단함 의 제곱 (최대 1.5). 힘이 단단함의 절반이면 1/4 속도
+func hardness_eff(stage: int) -> float:
+	var h := float(stage_info(stage).get("hardness", 1.0))
+	return minf(1.5, pow(power() / maxf(0.1, h), 2.0))
+
+
+## 앞 단계 업그레이드를 올려야 열림 (balance.json "requires": {"id", "level"})
+func is_locked(id: String) -> bool:
+	var req: Variant = get_upgrade(id).get("requires", null)
+	return req is Dictionary and level(String(req.id)) < int(req.level)
 
 
 ## 도구 교체 단계: 0 수동 → 1 소닉 → 2 초음파 → 3 레이저
@@ -119,10 +143,19 @@ func helper_count() -> int:
 	return level("helper")
 
 
-## 동물보건사가 깎는 속도 (사람 손 유니버설 팁 = 1.0 기준)
+## 동물보건사 한 명이 긁는 속도 (사람 손 기준 1.0). 보건사 속도 업그레이드로 +25%씩
 func helper_speed() -> float:
-	var training := 1.0 + level("training") * float(get_upgrade("training").get("effect", 0.25))
-	return helper_count() * float(balance.get("helper_speed", 0.25)) * training
+	return float(balance.get("helper_speed", 0.3)) * (1.0 + level("training") * float(get_upgrade("training").get("effect", 0.25)))
+
+
+## 동물보건사 이동 속도 (px/초)
+func helper_move() -> float:
+	return float(balance.get("helper_move", 40.0)) * (1.0 + level("training") * float(get_upgrade("training").get("effect", 0.25)))
+
+
+## 동물보건사가 치석을 바로 찾아갈 확률 (나머지는 엉뚱한 이빨을 헤맴)
+func helper_focus() -> float:
+	return minf(1.0, 0.3 + level("focus") * float(get_upgrade("focus").get("effect", 0.12)))
 
 
 func settle_day(earned: int) -> void:
