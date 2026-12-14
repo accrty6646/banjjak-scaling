@@ -25,8 +25,11 @@ eff = lambda st: min(1.5, (power() / ST[st]['hardness']) ** 2)
 hspeed = lambda: b['helper_speed'] * (1 + lv['training'] * U['training']['effect'])
 focus = lambda: min(1.0, 0.3 + lv['focus'] * U['focus']['effect'])
 helper = lambda: lv['helper'] * hspeed() * (0.4 + 0.6 * focus())
-maxst = lambda: max([s['id'] for s in ST.values() if run >= s['unlock']] + [1])
-animals = lambda: [a for a in AN.values() if run >= a['unlock']]
+NEED = b['unlock_tiers']
+tartar = 0.0
+tier = lambda: max(i + 1 for i, n in enumerate(NEED) if tartar * b['tartar_unit'] >= n)
+maxst = lambda: max([s['id'] for s in ST.values() if s['tier'] <= tier()] + [1])
+animals = lambda: [a for a in AN.values() if a['tier'] <= tier()]
 pmult = lambda a, st: ST[st]['reward'] * a['reward'] * HS[lv['hospital']]['mult']
 def stage():
     m = maxst(); return m if m <= 1 or random.random() < 0.6 else random.randint(1, m - 1)
@@ -46,19 +49,18 @@ while t < 60 * 40:
         frac = min(1, (L - dt) / T)
         earned += (work * b['coin_per_work'] * frac + (a['teeth'] * 2 * b['tooth_bonus'] + b['patient_bonus']) * (1 if frac >= 1 else frac * 0.3)) * pmult(a, st) * (1 + lv['insurance'] * 0.05 * (frac >= 1))
         dt += T
+        tartar += work * frac
     for i in range(lv['unit']):
         if lv['helper'] <= 0: break
         a = random.choice(animals()); st = stage()
         work = 2 * a['teeth'] * ST[st]['work'] * a['work']
         r = lv['helper'] * hspeed() * 0.35 * (0.5 + 0.5 * focus()) * eff(st) * area()
         earned += L * r / work * (work * b['coin_per_work'] + a['teeth'] * 4 + 5) * pmult(a, st)
+        tartar += L * r
     if day == 1: ev('day1 earned %d' % earned)
     t += L + OVER
     coins += int(earned); run += int(earned)
-    for s in ST.values():
-        if run >= s['unlock']: ev('stage%d' % s['id'])
-    for a in AN.values():
-        if run >= a['unlock']: ev(a['id'])
+    ev('tier%d' % tier())
     if run >= b['prestige']['min_total']: ev('PRESTIGE ready (golden %d)' % int(math.sqrt(run / b['prestige']['divisor'])))
     while True:
         opts = [i for i in U if not locked(i) and not maxed(i) and cost(i) <= coins]

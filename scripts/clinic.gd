@@ -109,16 +109,11 @@ func _on_day_finished() -> void:
 	if settling:
 		return
 	settling = true
-	var stage_before := GameState.max_stage()
-	var animals_before := GameState.unlocked_animals()
 	var could_prestige := GameState.can_prestige()
 	GameState.settle_day(game.today_earned)
 	_new_unlocks.clear()
-	for id in range(stage_before + 1, GameState.max_stage() + 1):
-		_new_unlocks.append("새 치석: %s (%d단계)" % [GameState.stage_info(id).get("name", ""), id])
-	for a in GameState.unlocked_animals():
-		if not animals_before.has(a):
-			_new_unlocks.append("새 환자: %s" % ClinicScaling.SPECIES_NAMES.get(a, a))
+	for line in game.unlocked_today:
+		_new_unlocks.append("해금: " + line)
 	if GameState.can_prestige() and not could_prestige:
 		_new_unlocks.append("새로 병원 열기가 가능해졌어요!")
 	Sfx.play("done")
@@ -135,7 +130,7 @@ func _build_settlement() -> void:
 	_layer.add_child(dim)
 	_map = UpgradeMap.new()
 	_map.size = Vector2(640, 360)
-	_map.purchased.connect(func(_id): _refresh_header())
+	_map.purchased.connect(_on_purchased)
 	_layer.add_child(_map)
 	_footer = HBoxContainer.new()
 	_footer.add_theme_constant_override("separation", 6)
@@ -203,6 +198,33 @@ func _show_settlement() -> void:
 
 
 ## 위쪽 요약 (오늘 번 코인, 새로 열린 것, 다음 목표)과 아래 버튼
+func _on_purchased(id: String) -> void:
+	if id == "tool":
+		var name := tr("TOOL_%d" % GameState.tool_tier())
+		_new_unlocks.append("새 도구: " + name)
+		_toast("해금! 새 도구 " + name)
+	_refresh_header()
+
+
+## 정산 화면 위에 잠깐 뜨는 알림
+func _toast(text: String) -> void:
+	Sfx.play("done")
+	var lb := Label.new()
+	lb.text = text
+	lb.add_theme_font_size_override("font_size", 12)
+	lb.add_theme_color_override("font_color", COL_YELLOW)
+	lb.add_theme_color_override("font_outline_color", Color("161a28"))
+	lb.add_theme_constant_override("outline_size", 4)
+	lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lb.position = Vector2(0, 150)
+	lb.size = Vector2(640, 20)
+	_layer.add_child(lb)
+	var tw := lb.create_tween()
+	tw.tween_property(lb, "position:y", 130.0, 2.5)
+	tw.parallel().tween_property(lb, "modulate:a", 0.0, 2.5).set_delay(1.2)
+	tw.tween_callback(lb.queue_free)
+
+
 func _refresh_header() -> void:
 	_clear()
 	_box.add_child(_label(tr("SETTLE_TITLE") % GameState.day + "   %s · %s" % [GameState.island_name(), GameState.hospital_info().get("name", "")], 13, COL_YELLOW))
@@ -213,8 +235,7 @@ func _refresh_header() -> void:
 	var nxt := GameState.next_unlock()
 	var goal := ""
 	if not nxt.is_empty():
-		var nm := String(nxt.name) if nxt.kind == "치석" else String(ClinicScaling.SPECIES_NAMES.get(nxt.name, nxt.name))
-		goal = "다음 해금: %s %s (누적 %s / %s)" % [nxt.kind, nm, GameState.format_number(GameState.run_total), GameState.format_number(nxt.need)]
+		goal = "다음 해금: %s (캔 치석 %s / %s)" % [ClinicScaling.tier_text(int(nxt.tier)), GameState.format_number(GameState.tartar_run), GameState.format_number(nxt.need)]
 	elif not GameState.can_prestige():
 		goal = "새로 병원 열기까지: 누적 %s / %s" % [GameState.format_number(GameState.run_total),
 				GameState.format_number(float(GameState.balance.get("prestige", {}).get("min_total", 0)))]

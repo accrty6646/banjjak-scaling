@@ -13,8 +13,8 @@ signal coins_earned(amount: int)
 signal patient_finished
 signal day_finished
 
-const SPECIES := ["puppy", "cat", "husky", "senior"]
-const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키", "senior": "노령견"}
+const SPECIES := ["puppy", "cat", "husky", "senior", "wolf", "panda", "dino"]
+const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키", "senior": "노령견", "wolf": "늑대", "panda": "판다", "dino": "공룡"}
 const STRIP_Y := 346.0                 # 아래 대기실 바닥선
 const BENCH_POS := Vector2(80, 338)    # 대기 의자 가운데 아래
 const WALK_SPEED := 70.0
@@ -27,9 +27,9 @@ const WALK_FRAMES := 8
 ##   sonic      압축 공기식: 느리고 둥글게(타원) 떨림, 낮게 웅웅거리는 소리, 물 조금, 뒤쪽에서 공기 새는 김
 ##   ultrasonic 전기식: 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링, 물 많이
 ##   laser      떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
-##   fossil     화석 발굴기(치과용 미니 착암기, 임시 그림): 앞뒤로 쿵쿵 찍음, 돌가루, 낮게 덜덜거리는 소리, 물 없음
+##   fossil     화석 발굴기(치과용 미니 착암기): 앞뒤로 쿵쿵 찍음, 돌가루, 낮게 덜덜거리는 소리, 물 없음
 const TOOLS := ["manual", "sonic", "ultrasonic", "fossil", "laser"]
-const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 7), "laser": Vector2(0, 7)}
+const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 7)}
 const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0}
 ## 작동음: 소닉은 본편 진동음을 낮게, 초음파와 레이저는 귀가 편한 낮은 소리 (tools/make_tool_sounds.py)
 const TOOL_LOOPS := {"ultrasonic": "res://assets/audio/tool_ultra_loop.wav", "laser": "res://assets/audio/tool_laser_loop.wav"}
@@ -84,6 +84,9 @@ var _puffs: Array = []                 # 소닉 공기 김 {pos, age}
 var _puff_t := 0.0
 var time_frozen := false              # 치트: 하루 시간 멈춤
 var _coin_acc := 0.0
+var unlocked_today: Array[String] = []  # 오늘 해금된 것 (정산 화면에 다시 보여 줌)
+var _banner := ""                       # 해금 알림 띠
+var _banner_t := 0.0
 var _patient_coins := 0.0              # 지금 환자에게 번 코인 (의료 보험 계산용)
 var _next_delay := -1.0
 var _auto_cell := Vector2i(-1, -1)
@@ -120,6 +123,7 @@ func start_day() -> void:
 	_coin_fx.clear()
 	_hint_done = GameState.day > 1
 	patients_today = 0
+	unlocked_today.clear()
 	_coin_acc = 0.0
 	_walkers.clear()
 	_queue.clear()
@@ -184,8 +188,19 @@ func _kind_colors() -> Array:
 
 ## 해금된 동물 중 무작위
 func _random_animal() -> String:
+	# weight 가 있으면 그만큼 자주/드물게 옴 (기본 1)
 	var list := GameState.unlocked_animals()
-	return list.pick_random() if not list.is_empty() else "puppy"
+	if list.is_empty():
+		return "puppy"
+	var total := 0.0
+	for id in list:
+		total += float(GameState.animal_info(id).get("weight", 1.0))
+	var r := randf() * total
+	for id in list:
+		r -= float(GameState.animal_info(id).get("weight", 1.0))
+		if r <= 0.0:
+			return id
+	return list[-1]
 
 
 ## 열린 가장 높은 치석이 60%, 나머지는 아래 단계에서 고르게
@@ -243,6 +258,36 @@ func _scrape(lp: Vector2, delta: float) -> void:
 	var eff := GameState.hardness_eff(patient_stage, GameState.helper_power()) if _helper_scraping else stage_penalty(patient_stage)
 	super._scrape(lp, delta * spd * eff)
 	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)), _screen(lp, _side))
+	note_tartar(_removed_work - before)
+
+
+## 캔 치석 양을 더하고, 해금 단계가 오르면 알림
+func note_tartar(work: float) -> void:
+	if work <= 0.0:
+		return
+	var t0 := GameState.tier()
+	GameState.add_tartar(work)
+	for t in range(t0 + 1, GameState.tier() + 1):
+		var line := tier_text(t)
+		unlocked_today.append(line)
+		show_banner("해금! " + line)
+
+
+## "새 손님 허스키 · 새 치석 2단계 (누런 치석)"
+static func tier_text(t: int) -> String:
+	var c := GameState.tier_contents(t)
+	var parts: Array[String] = []
+	for a in c.animals:
+		parts.append("새 손님 " + String(SPECIES_NAMES.get(a, a)))
+	for st in c.stages:
+		parts.append("새 치석 %d단계 (%s)" % [st, GameState.stage_info(st).get("name", "")])
+	return " · ".join(parts)
+
+
+func show_banner(text: String) -> void:
+	_banner = text
+	_banner_t = 3.5
+	Sfx.play("done")
 
 
 func _blob_cleared(blob: int) -> void:
@@ -411,6 +456,7 @@ func _process(delta: float) -> void:
 	_update_hint(delta)
 	_update_tool_sound(delta)
 	_bubble_t = maxf(0.0, _bubble_t - delta)
+	_banner_t = maxf(0.0, _banner_t - delta)
 	if not _entering.is_empty():
 		_entering.t += delta
 		_entering.x = minf(DOOR_X, float(_entering.x) + float(_entering.speed) * delta)
@@ -460,6 +506,7 @@ func _update_units(delta: float) -> void:
 			continue
 		u.done += speed * GameState.hardness_eff(int(u.stage), GameState.helper_power()) * minf(2.0, pow(GameState.helper_radius() / 6.0, 2.0)) * delta
 		if u.done >= u.work:
+			note_tartar(float(u.work))
 			var c := unit_reward(u)
 			var box := _unit_rect(i)
 			_add_coins(c, Vector2.INF, true)
@@ -612,6 +659,19 @@ func _draw_hud() -> void:
 	# 코인 줍는 범위 (자석 업그레이드 확인용, 떨어진 코인이 있을 때만 흐리게)
 	if _coin_fx.any(func(c): return c.state == "drop"):
 		_canvas.draw_arc(get_viewport().get_mouse_position(), GameState.pickup_radius(), 0, TAU, 24, Color(COL_YELLOW, 0.25), 1.0)
+	_draw_banner()
+
+
+## 해금 알림 띠 (화면 위쪽 가운데, 3.5초)
+func _draw_banner() -> void:
+	if _banner_t <= 0.0 or _banner == "":
+		return
+	var a := minf(1.0, _banner_t * 3.0) * minf(1.0, (3.5 - _banner_t) * 6.0 + 0.2)
+	var w := ThemeDB.fallback_font.get_string_size(_banner, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 24.0
+	var r := Rect2(320.0 - w / 2.0, 84.0, w, 22.0)
+	_canvas.draw_rect(r, Color(0.08, 0.09, 0.16, 0.92 * a))
+	_canvas.draw_rect(r, Color(COL_YELLOW, a), false, 1.0)
+	_text(r.position + Vector2(0, 15), _banner, 11, Color(COL_YELLOW, a), w, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 ## 진료실 문 (임시 그림): 다음 환자가 지나갈 때 열림

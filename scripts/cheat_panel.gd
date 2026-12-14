@@ -97,6 +97,10 @@ func refresh() -> void:
 		var sid := int(st.id)
 		st_buttons.append(["%d%s" % [sid, " ✓" if game.cheat_tartar == sid else ""], func(): _pick_tartar(sid)])
 	_box.add_child(_row("치석 단계 (지금 %d단계)" % game.patient_stage, st_buttons))
+	_box.add_child(_row("캔 치석 %s (해금 %d단계)" % [GameState.format_number(GameState.tartar_run), GameState.tier()], [
+		["다음 단계까지", func(): _next_tier()],
+		["치석 0", func(): GameState.tartar_run = 0.0; _changed()],
+	]))
 	_box.add_child(_row("이번 병원 누적 %s · 황금 이빨 %d" % [GameState.format_number(GameState.run_total), GameState.golden], [
 		["누적 +1만", func(): _add_run(10000)],
 		["누적 +100만", func(): _add_run(1000000)],
@@ -166,6 +170,15 @@ func _pick_tartar(st: int) -> void:
 	clinic.game.cheat_tartar = st
 	clinic.game.cheat_restart_patient()
 	refresh()
+
+
+## 캔 치석을 다음 해금 단계까지 채움 (게임 화면에 해금 알림이 뜸)
+func _next_tier() -> void:
+	var need := GameState.tier_need(GameState.tier() + 1)
+	if need != INF:
+		var unit := float(GameState.balance.get("tartar_unit", 10)) / maxf(0.01, GameState.tartar_work_mult())
+		clinic.game.note_tartar((need - GameState.tartar_run) / unit + 0.001)
+	_changed()
 
 
 ## 누적 수익만 늘림 (치석·동물 해금, 환생 시험용)

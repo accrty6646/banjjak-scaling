@@ -19,6 +19,8 @@ var prestige_count: int = 0
 ## 갤러리: 한 번이라도 만난 동물과 치석 단계 (환생해도 남음)
 var seen_animals: Array = []
 var seen_stages: Array = []
+## 이번 병원에서 캔 치석 양 (동물·치석 해금 기준). 새로 병원 열면 0
+var tartar_run: float = 0.0
 ## 설정 (user://settings.json, 저장과 따로)
 const SETTINGS_PATH := "user://settings.json"
 var settings := {"volume": 0.8, "fullscreen": false}
@@ -279,8 +281,9 @@ func tartar_stages() -> Array:
 ## 지금 열린 가장 높은 치석 단계 (1부터)
 func max_stage() -> int:
 	var best := 1
+	var t := tier()
 	for st in tartar_stages():
-		if run_total >= float(st.unlock) * unlock_scale():
+		if int(st.get("tier", st.id)) <= t:
 			best = maxi(best, int(st.id))
 	return best
 
@@ -301,24 +304,56 @@ func animal_info(id: String) -> Dictionary:
 
 func unlocked_animals() -> Array[String]:
 	var out: Array[String] = []
+	var t := tier()
 	for a in balance.get("animals", []):
-		if run_total >= float(a.unlock) * unlock_scale():
+		if int(a.get("tier", 1)) <= t:
 			out.append(String(a.id))
 	return out
 
 
+## 해금 단계: 캔 치석 양이 unlock_tiers 를 넘을 때마다 1씩 올라감 (동물과 치석이 같이 열림)
+func tier() -> int:
+	var t := 1
+	var needs: Array = balance.get("unlock_tiers", [0])
+	for i in needs.size():
+		if tartar_run >= tier_need(i + 1):
+			t = i + 1
+	return t
+
+
+func tier_need(t: int) -> float:
+	var needs: Array = balance.get("unlock_tiers", [0])
+	if t < 1 or t > needs.size():
+		return INF
+	return float(needs[t - 1]) * unlock_scale()
+
+
+## 깎은 작업량을 치석 양으로 더함 (얇은 치석 같은 업그레이드로 작업량이 줄어도 캔 양은 그대로 셈)
+func add_tartar(work: float) -> void:
+	tartar_run += work / maxf(0.01, tartar_work_mult()) * float(balance.get("tartar_unit", 10))
+
+
+## 이 단계에서 새로 열리는 것: {"animals": [...], "stages": [...]}
+func tier_contents(t: int) -> Dictionary:
+	var an: Array[String] = []
+	var st: Array[int] = []
+	for a in balance.get("animals", []):
+		if int(a.get("tier", 1)) == t:
+			an.append(String(a.id))
+	for s in tartar_stages():
+		if int(s.get("tier", s.id)) == t:
+			st.append(int(s.id))
+	return {"animals": an, "stages": st}
+
+
 ## 다음에 열릴 것 (정산 화면 안내용): {"kind", "name", "need"} 또는 빈 값
 func next_unlock() -> Dictionary:
-	var best := {}
-	for st in tartar_stages():
-		var need := float(st.unlock) * unlock_scale()
-		if run_total < need and (best.is_empty() or need < float(best.need)):
-			best = {"kind": "치석", "name": String(st.name), "need": need}
-	for a in balance.get("animals", []):
-		var need := float(a.unlock) * unlock_scale()
-		if run_total < need and (best.is_empty() or need < float(best.need)):
-			best = {"kind": "동물", "name": String(a.id), "need": need}
-	return best
+	var t := tier() + 1
+	var need := tier_need(t)
+	if need == INF:
+		return {}
+	var c := tier_contents(t)
+	return {"tier": t, "animals": c.animals, "stages": c.stages, "need": need}
 
 
 func hospital_stage() -> int:
@@ -408,6 +443,7 @@ func reset_run() -> void:
 	coins = perm_level("seed") * int(get_perm("seed").get("effect", 500))
 	day = 1
 	run_total = 0.0
+	tartar_run = 0.0
 	for id in levels:
 		levels[id] = 0
 	levels["tool"] = mini(perm_level("handy"), int(get_upgrade("tool").get("max_level", 3)))
@@ -423,7 +459,7 @@ func start_next_day() -> void:
 func save_game() -> void:
 	var data := {"coins": coins, "day": day, "levels": levels, "run_total": run_total, "lifetime_total": lifetime_total,
 			"golden": golden, "perm_levels": perm_levels, "prestige_count": prestige_count,
-			"seen_animals": seen_animals, "seen_stages": seen_stages}
+			"seen_animals": seen_animals, "seen_stages": seen_stages, "tartar_run": tartar_run}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -446,6 +482,7 @@ func load_game() -> void:
 	golden = int(parsed.get("golden", 0))
 	prestige_count = int(parsed.get("prestige_count", 0))
 	seen_animals = parsed.get("seen_animals", [])
+	tartar_run = float(parsed.get("tartar_run", 0.0))
 	seen_stages = []
 	for st in parsed.get("seen_stages", []):
 		seen_stages.append(int(st))
@@ -462,6 +499,7 @@ func reset_save() -> void:
 	lifetime_total = 0.0
 	golden = 0
 	prestige_count = 0
+	tartar_run = 0.0
 	# 갤러리(만난 동물·치석)는 새 게임을 해도 남김
 	for id in levels:
 		levels[id] = 0

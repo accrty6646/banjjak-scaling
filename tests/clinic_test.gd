@@ -133,8 +133,21 @@ func _run() -> void:
 	main.cheat._pick_species("husky")
 	_check(g.patient == "husky" and g.species == "husky", "cheat species=%s" % g.patient)
 	_check(g.mouth_for("senior") == "senior" and g.mouth_for("wolf") == "wolf" and g.mouth_for("dino") == "dino" and g.mouth_for("nope") == "dog", "mouth_for")
+	# 해금 단계: 캔 치석 양으로 동물과 치석이 같이 열림, 해금되면 알림
+	gs.tartar_run = 0.0
+	_check(gs.tier() == 1 and gs.unlocked_animals() == ["puppy", "cat"] and gs.max_stage() == 1, "tier1 puppy+cat")
+	main.cheat._next_tier()
+	_check(gs.tier() == 2 and gs.unlocked_animals().has("husky") and gs.max_stage() == 2 and g._banner.contains("허스키") and g.unlocked_today[-1].contains("허스키"), "tier2 husky + stage2 + banner t=%d st=%d b=%s n=%d" % [gs.tier(), gs.max_stage(), g._banner, g.unlocked_today.size()])
+	main.cheat._next_tier()
+	main.cheat._next_tier()
+	_check(gs.unlocked_animals().has("wolf") and gs.unlocked_animals().has("panda") and gs.max_stage() == 4, "tier4 wolf panda")
+	_check(gs.next_unlock().animals == ["dino"], "next unlock dino")
+	gs.tartar_run = 0.0
+	main.cheat._pick_species("panda")
+	_check(g.species == "panda" and g._level["teeth"] == 9, "panda patient")
+	main.cheat._pick_species("husky")
 	main.cheat._pick_tartar(4)
-	_check(g.patient_stage == 4 and is_equal_approx(g._level["work"], 4.0 * 2.0) and g._level["teeth"] == 7, "cheat tartar stage 4 husky")
+	_check(g.patient_stage == 4 and is_equal_approx(g._level["work"], 4.0 * 1.8) and g._level["teeth"] == 7, "cheat tartar stage 4 husky")
 	main.cheat._pick_tartar(1)
 	_check(g.patient_stage == 1 and g.patient == "husky", "cheat tartar stage 1")
 	main.cheat._pick_species("")
@@ -175,10 +188,10 @@ func _run() -> void:
 	_check(gs.day == 2 and not main.settling and g._running, "next day")
 	_check(g.today_earned == 0, "today not reset")
 	# 치석·동물 해금 (누적 수익)
-	gs.run_total = 0.0
-	_check(gs.max_stage() == 1 and gs.unlocked_animals().size() == 1, "start unlocks")
-	gs.run_total = 6000.0
-	_check(gs.max_stage() == 3 and gs.unlocked_animals().has("cat") and not gs.unlocked_animals().has("husky"), "unlocks at 6000")
+	gs.tartar_run = 0.0
+	_check(gs.max_stage() == 1 and gs.unlocked_animals().size() == 2, "start unlocks")
+	gs.tartar_run = 700.0
+	_check(gs.max_stage() == 3 and gs.unlocked_animals().has("senior") and not gs.unlocked_animals().has("wolf"), "unlocks at 700")
 	gs.levels["power"] = 0
 	_check(g.stage_penalty(3) < g.stage_penalty(2), "harder stage slower")
 	gs.levels["tool"] = 1

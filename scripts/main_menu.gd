@@ -201,7 +201,11 @@ func _show_gallery() -> void:
 		pic.custom_minimum_size = Vector2(48, 40)
 		pic.modulate = Color.WHITE if seen else Color(0.12, 0.14, 0.22)
 		cell.add_child(pic)
-		var name := _label(String(ClinicScaling.SPECIES_NAMES.get(id, id)) if seen else "???", 9, COL_TEXT if seen else COL_SUB)
+		var hidden := "특별 손님" if a.has("guest") else "???"
+		var name := _label(String(ClinicScaling.SPECIES_NAMES.get(id, id)) if seen else hidden, 9, COL_TEXT if seen else COL_SUB)
+		if not seen and a.has("guest"):
+			cell.tooltip_text = String(a.guest.get("text", ""))
+			cell.mouse_filter = Control.MOUSE_FILTER_PASS
 		name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cell.add_child(name)
 		arow.add_child(cell)

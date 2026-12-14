@@ -325,7 +325,6 @@
     {
       "id": 1,
       "name": "말랑한 플라크",
-      "unlock": 0,
       "work": 0.5,
       "reward": 1,
       "tool": 0,
@@ -346,12 +345,12 @@
           "e8d69a"
         ]
       ],
-      "hardness": 2
+      "hardness": 2,
+      "tier": 1
     },
     {
       "id": 2,
       "name": "노란 치석",
-      "unlock": 150,
       "work": 1.0,
       "reward": 2,
       "tool": 0,
@@ -372,12 +371,12 @@
           "8f6c48"
         ]
       ],
-      "hardness": 3
+      "hardness": 3,
+      "tier": 2
     },
     {
       "id": 3,
       "name": "갈색 착색 치석",
-      "unlock": 4000,
       "work": 2.0,
       "reward": 5,
       "tool": 1,
@@ -398,12 +397,12 @@
           "72502e"
         ]
       ],
-      "hardness": 5
+      "hardness": 5,
+      "tier": 3
     },
     {
       "id": 4,
       "name": "잇몸 아래 치석",
-      "unlock": 60000,
       "work": 4.0,
       "reward": 12,
       "tool": 2,
@@ -424,12 +423,12 @@
           "505e3e"
         ]
       ],
-      "hardness": 8
+      "hardness": 8,
+      "tier": 4
     },
     {
       "id": 5,
       "name": "돌처럼 굳은 치석",
-      "unlock": 1000000,
       "work": 8.0,
       "reward": 30,
       "tool": 2,
@@ -450,12 +449,12 @@
           "747474"
         ]
       ],
-      "hardness": 12
+      "hardness": 12,
+      "tier": 5
     },
     {
       "id": 6,
       "name": "화석 치석",
-      "unlock": 20000000,
       "work": 16.0,
       "reward": 80,
       "tool": 3,
@@ -476,37 +475,59 @@
           "6a5e7c"
         ]
       ],
-      "hardness": 18
+      "hardness": 18,
+      "tier": 6
     }
   ],
   "animals": [
     {
       "id": "puppy",
-      "unlock": 0,
+      "tier": 1,
       "reward": 1.0,
       "work": 1.0,
       "teeth": 5
     },
     {
       "id": "cat",
-      "unlock": 800,
-      "reward": 1.5,
-      "work": 1.2,
+      "tier": 1,
+      "reward": 1.3,
+      "work": 1.1,
       "teeth": 5
     },
     {
       "id": "husky",
-      "unlock": 15000,
-      "reward": 3.0,
-      "work": 2.0,
+      "tier": 2,
+      "reward": 2.5,
+      "work": 1.8,
       "teeth": 7
     },
     {
       "id": "senior",
-      "unlock": 300000,
-      "reward": 5.0,
-      "work": 3.0,
+      "tier": 3,
+      "reward": 4.0,
+      "work": 2.6,
       "teeth": 8
+    },
+    {
+      "id": "wolf",
+      "tier": 4,
+      "reward": 6.5,
+      "work": 3.8,
+      "teeth": 8
+    },
+    {
+      "id": "panda",
+      "tier": 4,
+      "reward": 7.5,
+      "work": 4.2,
+      "teeth": 9
+    },
+    {
+      "id": "dino",
+      "tier": 5,
+      "reward": 14.0,
+      "work": 7.0,
+      "teeth": 12
     }
   ],
   "hospitals": [
@@ -614,5 +635,14 @@
   "tool_speed": 1.5,
   "helper_move": 40,
   "pickup_radius": 10,
-  "coin_expire_sec": 8
+  "coin_expire_sec": 8,
+  "unlock_tiers": [
+    0,
+    80,
+    600,
+    4000,
+    30000,
+    250000
+  ],
+  "tartar_unit": 10
 }
