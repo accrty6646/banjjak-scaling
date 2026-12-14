@@ -22,6 +22,7 @@ OUT = os.path.join(ROOT, "assets", "scaling")
 SIZE = (560, 220)
 GUM0 = (232, 160, 168)
 INSIDE_DARK = (74, 48, 64)
+MIN_RING = 0.35
 
 
 def cut(name):
@@ -37,9 +38,11 @@ def cut(name):
     inside = (r > 55) & (r < 175) & (g < 115) & (b > 55) & (b < 160) & (r - g > 20)
 
     # 입안 = 잇몸+입안 색이 이어진 가장 큰 덩어리 (코는 따로 떨어져 있어 빠짐)
-    lab, n = ndi.label(gum | inside)
+    # (잇몸과 입안 사이 남색 선은 살짝 메워서 한 덩어리로 봄)
+    sc = W / SIZE[0]
+    lab, n = ndi.label(ndi.binary_closing(gum | inside, iterations=int(3 * sc)))
     sizes = ndi.sum(np.ones_like(lab), lab, range(1, n + 1))
-    main = lab == 1 + int(np.argmax(sizes))
+    main = (lab == 1 + int(np.argmax(sizes))) & (gum | inside)
     # 이빨 = 남색 테두리로 둘러싸인 밝은 조각 중 입안 바로 옆에 있는 것 (털은 크고 가장자리에 닿음)
     bright = ~mag & ~gum & (r + g + b > 480)
     lab_b, nb = ndi.label(bright)
@@ -53,6 +56,19 @@ def cut(name):
             continue
         if not (comp & near).any():
             continue
+        # 둘레(테두리 바로 바깥)가 잇몸이나 입안이어야 이빨. 털 조각은 둘레가 털임
+        sl = ndi.find_objects(comp.astype(int))[0]
+        pad = int(5 * sc)
+        y0, y1 = max(0, sl[0].start - pad), min(H, sl[0].stop + pad)
+        x0, x1 = max(0, sl[1].start - pad), min(W, sl[1].stop + pad)
+        c = comp[y0:y1, x0:x1]
+        ring = ndi.binary_dilation(c, iterations=pad) & ~ndi.binary_dilation(c, iterations=int(2.5 * sc))
+        frac = ((gum | inside)[y0:y1, x0:x1] & ring).sum() / max(1, ring.sum())
+        if frac < MIN_RING:
+            continue
+        # 입꼬리의 가는 반달 하이라이트 같은 얇은 조각은 뺌
+        if area / float(c.shape[0] * c.shape[1]) < 0.12 or min(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start) < 4 * sc:
+            continue
         tooth |= comp
     mouth = ndi.binary_fill_holes(ndi.binary_closing(main | tooth, iterations=int(2 * W / SIZE[0]))) & ~mag
     gum &= main
@@ -60,7 +76,25 @@ def cut(name):
     # 테두리(남색)는 가장 가까운 종류로 붙임
     known = tooth | gum | inside
     _, (iy, ix) = ndi.distance_transform_edt(~known, return_indices=True)
-    lab_full, _ = ndi.label(tooth)        # 이빨 번호는 원본 크기에서 매김 (줄이면 앞니끼리 붙음)
+    lab_full, nf = ndi.label(tooth)       # 이빨 번호는 원본 크기에서 매김 (줄이면 앞니끼리 붙음)
+    # 한 이빨이 선 때문에 둘로 나뉜 경우(머리와 드러난 뿌리) 합침: 가로로 겹치고 세로로 바로 붙은 조각
+    boxes = ndi.find_objects(lab_full)
+    parent = list(range(nf + 1))
+
+    def root(i):
+        while parent[i] != i:
+            i = parent[i]
+        return i
+    for i in range(nf):
+        for j in range(i + 1, nf):
+            bi, bj = boxes[i], boxes[j]
+            ox = min(bi[1].stop, bj[1].stop) - max(bi[1].start, bj[1].start)
+            wmin = min(bi[1].stop - bi[1].start, bj[1].stop - bj[1].start)
+            gap = max(bi[0].start, bj[0].start) - min(bi[0].stop, bj[0].stop)
+            same_jaw = (bi[0].start + bi[0].stop < H) == (bj[0].start + bj[0].stop < H)
+            if same_jaw and ox > 0.6 * wmin and gap < 6 * sc:
+                parent[root(j + 1)] = root(i + 1)
+    lab_full = np.array([root(i) for i in range(nf + 1)])[lab_full]
     out = mouth & navy
     add_t = out & tooth[iy, ix]
     lab_full[add_t] = lab_full[iy, ix][add_t]
