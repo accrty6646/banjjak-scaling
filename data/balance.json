@@ -78,7 +78,8 @@
       "requires": {
         "id": "helper",
         "level": 1
-      }
+      },
+      "max_level": 15
     },
     {
       "id": "focus",
