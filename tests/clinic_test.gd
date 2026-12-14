@@ -144,6 +144,23 @@ func _run() -> void:
 	_check(main.settling, "not settling")
 	_check(gs.coins == today, "coins after settle %d vs %d" % [gs.coins, today])
 	_check(main._layer.visible, "settlement hidden")
+	# 마인드맵: 보이고, 노드 선택 후 상세 창에서 구매
+	_check(main._map.visible and main._map._cards.has("power") and main._map._cards.has("unit"), "map shown")
+	gs.coins = 50
+	main._map.select("power")
+	var lv0: int = gs.level("power")
+	var buy_btn: Button = null
+	for c in main._map._detail_box.get_children():
+		if c is Button:
+			buy_btn = c
+	_check(buy_btn != null and not buy_btn.disabled, "map buy button")
+	if buy_btn != null:
+		buy_btn.pressed.emit()
+	_check(gs.level("power") == lv0 + 1, "map purchase")
+	main._map.zoom_at(0.5, Vector2(320, 180))
+	_check(main._map.zoom < 0.7, "map zoom out")
+	main._map.reset_view()
+	gs.levels["power"] = 0
 	# 업그레이드 구매
 	gs.coins = 1000
 	var c0: int = gs.cost("power")
@@ -194,6 +211,20 @@ func _run() -> void:
 	main.restart_from_scratch()
 	await process_frame
 	_check(g._running and not main.settling and gs.day == 1, "new clinic day 1")
+	# Esc 일시 정지
+	main.toggle_pause()
+	_check(paused and main._pause.visible, "pause open")
+	main.toggle_pause()
+	_check(not paused, "pause closed")
+	# 메인 메뉴 장면이 열리는지
+	var menu = load("res://scenes/main_menu.tscn").instantiate()
+	root.add_child(menu)
+	await process_frame
+	_check(menu._menu.get_child_count() == 4, "menu buttons")
+	menu._show_gallery()
+	_check(menu._popup.visible, "gallery popup")
+	menu._close_popup()
+	menu.queue_free()
 	gs.reset_save()
 	print("CLINIC TEST: %s (%d failures)" % ["PASS" if fails == 0 else "FAIL", fails])
 	quit(1 if fails > 0 else 0)

@@ -16,6 +16,12 @@ var lifetime_total: float = 0.0
 var golden: int = 0
 var perm_levels: Dictionary = {}
 var prestige_count: int = 0
+## 갤러리: 한 번이라도 만난 동물과 치석 단계 (환생해도 남음)
+var seen_animals: Array = []
+var seen_stages: Array = []
+## 설정 (user://settings.json, 저장과 따로)
+const SETTINGS_PATH := "user://settings.json"
+var settings := {"volume": 0.8, "fullscreen": false}
 
 
 func _ready() -> void:
@@ -23,6 +29,47 @@ func _ready() -> void:
 	TranslationServer.set_locale("ko")
 	_load_balance()
 	load_game()
+	load_settings()
+
+
+## 이어 하기가 가능한지 (한 번이라도 정산했거나 환생한 적이 있음)
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH) and (day > 1 or run_total > 0.0 or prestige_count > 0)
+
+
+func mark_seen(animal: String, stage: int) -> void:
+	var changed := false
+	if not seen_animals.has(animal):
+		seen_animals.append(animal)
+		changed = true
+	if not seen_stages.has(stage):
+		seen_stages.append(stage)
+		changed = true
+	if changed:
+		save_game()
+
+
+func load_settings() -> void:
+	if FileAccess.file_exists(SETTINGS_PATH):
+		var parsed: Variant = JSON.parse_string(FileAccess.open(SETTINGS_PATH, FileAccess.READ).get_as_text())
+		if parsed is Dictionary:
+			settings.merge(parsed, true)
+	apply_settings()
+
+
+func save_settings() -> void:
+	var f := FileAccess.open(SETTINGS_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(settings))
+
+
+func apply_settings() -> void:
+	var v := clampf(float(settings.get("volume", 0.8)), 0.0, 1.0)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.0001)))
+	AudioServer.set_bus_mute(0, v <= 0.001)
+	if DisplayServer.get_name() != "headless":
+		var fs := bool(settings.get("fullscreen", false))
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fs else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 func _load_balance() -> void:
@@ -322,7 +369,8 @@ func start_next_day() -> void:
 
 func save_game() -> void:
 	var data := {"coins": coins, "day": day, "levels": levels, "run_total": run_total, "lifetime_total": lifetime_total,
-			"golden": golden, "perm_levels": perm_levels, "prestige_count": prestige_count}
+			"golden": golden, "perm_levels": perm_levels, "prestige_count": prestige_count,
+			"seen_animals": seen_animals, "seen_stages": seen_stages}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -344,6 +392,10 @@ func load_game() -> void:
 	lifetime_total = float(parsed.get("lifetime_total", 0.0))
 	golden = int(parsed.get("golden", 0))
 	prestige_count = int(parsed.get("prestige_count", 0))
+	seen_animals = parsed.get("seen_animals", [])
+	seen_stages = []
+	for st in parsed.get("seen_stages", []):
+		seen_stages.append(int(st))
 	var saved_perm: Dictionary = parsed.get("perm_levels", {})
 	for id in saved_perm:
 		perm_levels[id] = int(saved_perm[id])
@@ -357,6 +409,7 @@ func reset_save() -> void:
 	lifetime_total = 0.0
 	golden = 0
 	prestige_count = 0
+	# 갤러리(만난 동물·치석)는 새 게임을 해도 남김
 	for id in levels:
 		levels[id] = 0
 	for id in perm_levels:

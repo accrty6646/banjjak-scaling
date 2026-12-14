@@ -133,6 +133,7 @@ func _next_patient(first := false) -> void:
 		patient = cheat_species
 	_queue.append(_random_animal())
 	patient_stage = cheat_tartar if cheat_tartar > 0 else _random_stage()
+	GameState.mark_seen(patient, patient_stage)
 	_stage_colors = []
 	for shades in GameState.stage_info(patient_stage).get("colors", []):
 		var row: Array = []

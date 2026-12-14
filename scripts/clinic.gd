@@ -20,6 +20,8 @@ var cheat: CanvasLayer
 var _layer: CanvasLayer
 var _panel: PanelContainer
 var _box: VBoxContainer
+var _map: UpgradeMap
+var _footer: HBoxContainer
 
 
 func _ready() -> void:
@@ -30,6 +32,7 @@ func _ready() -> void:
 	add_child(game)
 	game.day_finished.connect(_on_day_finished)
 	_build_settlement()
+	_build_pause()
 	cheat = preload("res://scripts/cheat_panel.gd").new()
 	cheat.clinic = self
 	add_child(cheat)
@@ -41,7 +44,64 @@ func _ready() -> void:
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("cheat_menu"):
 		get_viewport().set_input_as_handled()
-		cheat.toggle()
+		if not _pause.visible:
+			cheat.toggle()
+	elif event.is_action_pressed("ui_cancel") and not cheat.visible:
+		# 원본은 Esc 로 미니게임을 포기하므로 여기서 먼저 받아 일시 정지 창으로
+		get_viewport().set_input_as_handled()
+		toggle_pause()
+
+
+# --- Esc 일시 정지: 계속하기 / 메인 메뉴로 -------------------------------------------
+
+var _pause: CanvasLayer
+
+
+func _build_pause() -> void:
+	_pause = CanvasLayer.new()
+	_pause.layer = 55
+	_pause.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_pause)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.06, 0.7)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause.add_child(dim)
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COL_PANEL
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(10)
+	panel.add_theme_stylebox_override("panel", sb)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	panel.add_child(box)
+	box.add_child(_label("일시 정지", 16, COL_YELLOW))
+	var resume := _button("계속하기", 13)
+	resume.pressed.connect(toggle_pause)
+	box.add_child(resume)
+	var menu := _button("메인 메뉴로", 13)
+	menu.pressed.connect(go_to_menu)
+	box.add_child(menu)
+	box.add_child(_label("진료 중에 나가면 오늘 번 코인은 저장되지 않아요.\n(정산 화면에서 나가면 모두 저장돼요)", 9, COL_SUB))
+	_pause.add_child(panel)
+	panel.reset_size()
+	panel.position = ((Vector2(640, 360) - panel.size) / 2.0).round()
+	_pause.visible = false
+
+
+func toggle_pause() -> void:
+	_pause.visible = not _pause.visible
+	get_tree().paused = _pause.visible
+	if _pause.visible:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Sfx.play("menu_move")
+
+
+func go_to_menu() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	GameState.save_game()
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 
 func _on_day_finished() -> void:
@@ -69,9 +129,17 @@ func _build_settlement() -> void:
 	_layer.layer = 40
 	add_child(_layer)
 	var dim := ColorRect.new()
-	dim.color = Color(0.03, 0.04, 0.08, 0.6)
+	dim.color = Color("161a28")
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_layer.add_child(dim)
+	_map = UpgradeMap.new()
+	_map.size = Vector2(640, 360)
+	_map.purchased.connect(func(_id): _refresh_header())
+	_layer.add_child(_map)
+	_footer = HBoxContainer.new()
+	_footer.add_theme_constant_override("separation", 6)
+	_footer.position = Vector2(330, 328)
+	_layer.add_child(_footer)
 	_panel = PanelContainer.new()
 	var box := StyleBoxFlat.new()
 	box.bg_color = COL_PANEL
@@ -125,12 +193,22 @@ func _clear() -> void:
 
 
 func _show_settlement() -> void:
+	_map.visible = true
+	_footer.visible = true
+	_map.reset_view()
+	_map.refresh()
+	_refresh_header()
+	_layer.visible = true
+
+
+## 위쪽 요약 (오늘 번 코인, 새로 열린 것, 다음 목표)과 아래 버튼
+func _refresh_header() -> void:
 	_clear()
-	_box.add_child(_label(tr("SETTLE_TITLE") % GameState.day + "   %s · %s" % [GameState.island_name(), GameState.hospital_info().get("name", "")], 14, COL_YELLOW))
+	_box.add_child(_label(tr("SETTLE_TITLE") % GameState.day + "   %s · %s" % [GameState.island_name(), GameState.hospital_info().get("name", "")], 13, COL_YELLOW))
 	_box.add_child(_label(tr("SETTLE_SUMMARY") % [GameState.format_number(game.today_earned), game.patients_today,
 			GameState.format_number(GameState.coins)], 10, COL_MINT))
 	for line in _new_unlocks:
-		_box.add_child(_label("★ " + line, 10, COL_YELLOW))
+		_box.add_child(_label("★ " + line, 9, COL_YELLOW))
 	var nxt := GameState.next_unlock()
 	var goal := ""
 	if not nxt.is_empty():
@@ -140,25 +218,25 @@ func _show_settlement() -> void:
 		goal = "새로 병원 열기까지: 누적 %s / %s" % [GameState.format_number(GameState.run_total),
 				GameState.format_number(float(GameState.balance.get("prestige", {}).get("min_total", 0)))]
 	if goal != "":
-		_box.add_child(_label(goal, 9, COL_SUB))
-	_box.add_child(_upgrade_tree())
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	var next := _button(tr("SETTLE_NEXT"), 13)
-	next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	next.pressed.connect(_on_next_day)
-	row.add_child(next)
+		_box.add_child(_label(goal, 8, COL_SUB))
+	_panel.reset_size()
+	for c in _footer.get_children():
+		_footer.remove_child(c)
+		c.queue_free()
 	if GameState.can_prestige():
-		var pr := _button("새로 병원 열기 (황금 이빨 +%d)" % GameState.prestige_reward(), 11)
+		var pr := _button("새로 병원 열기 (황금 이빨 +%d)" % GameState.prestige_reward(), 10)
 		var st := (pr.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
 		st.bg_color = COL_YELLOW
 		pr.add_theme_stylebox_override("normal", st)
 		pr.add_theme_color_override("font_color", COL_NAVY)
 		pr.pressed.connect(open_new_clinic)
-		row.add_child(pr)
-	_box.add_child(row)
-	_layer.visible = true
-	_panel.reset_size()
+		_footer.add_child(pr)
+	var next := _button(tr("SETTLE_NEXT"), 12)
+	next.custom_minimum_size = Vector2(120, 22)
+	next.pressed.connect(_on_next_day)
+	_footer.add_child(next)
+	_footer.reset_size()
+	_footer.position = Vector2(632 - _footer.size.x, 330)
 
 
 # --- 새로 병원 열기 (환생): 이사 안내 → 원장실(영구 업그레이드) → 새 병원 1일차 ----------
@@ -170,6 +248,8 @@ func open_new_clinic() -> void:
 		game.visible = false
 	var old_name := GameState.island_name()
 	var got := GameState.do_prestige()
+	_map.visible = false
+	_footer.visible = false
 	Sfx.play("done")
 	_clear()
 	_box.add_child(_label("%s의 동물들 이빨이 너무 깨끗해져서 더 할 일이 없어요!" % old_name, 13, COL_YELLOW))
@@ -185,6 +265,8 @@ func open_new_clinic() -> void:
 
 func _show_office() -> void:
 	Sfx.play("menu_select")
+	_map.visible = false
+	_footer.visible = false
 	_clear()
 	_box.add_child(_label("원장실   황금 이빨 %d개" % GameState.golden, 16, COL_YELLOW))
 	_box.add_child(_label("영구 업그레이드는 병원을 새로 열어도 계속 적용돼요.", 10, COL_SUB))
@@ -217,153 +299,6 @@ func _show_office() -> void:
 	_box.add_child(open)
 	_layer.visible = true
 	_panel.reset_size()
-
-
-## 업그레이드 나무: 갈래(손 도구 / 동물보건사 / 병원 운영)마다 한 줄기. 위 항목을 올려야 아래 항목이 열림
-const GROUP_NAMES := {"tool": "손 도구", "staff": "동물보건사", "clinic": "병원 운영"}
-
-
-func _upgrade_tree() -> HBoxContainer:
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 6)
-	for g in ["tool", "staff", "clinic"]:
-		var col := VBoxContainer.new()
-		col.add_theme_constant_override("separation", 0)
-		col.custom_minimum_size = Vector2(200, 0)
-		var head := _label(GROUP_NAMES[g], 11, GROUP_COLORS[g])
-		head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		col.add_child(head)
-		var first := true
-		for id in GameState.upgrade_ids():
-			if String(GameState.get_upgrade(id).get("group", "")) != g:
-				continue
-			if not first:
-				var line := ColorRect.new()
-				line.color = GROUP_COLORS[g] if not GameState.is_locked(id) else Color(COL_SUB, 0.25)
-				line.custom_minimum_size = Vector2(2, 5)
-				line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-				col.add_child(line)
-			first = false
-			col.add_child(_upgrade_node(id, g))
-		cols.add_child(col)
-	return cols
-
-
-func _upgrade_node(id: String, g: String) -> PanelContainer:
-	var u := GameState.get_upgrade(id)
-	var locked := GameState.is_locked(id)
-	var card := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = COL_NAVY if not locked else Color(COL_NAVY, 0.5)
-	sb.border_color = GROUP_COLORS[g] if not locked else Color(COL_SUB, 0.25)
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(3)
-	sb.set_content_margin_all(2)
-	sb.content_margin_left = 3
-	card.add_theme_stylebox_override("panel", sb)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 3)
-	card.add_child(row)
-	var icon_path := "res://assets/ui/upgrade_%s.png" % id
-	if ResourceLoader.exists(icon_path):
-		var icon := TextureRect.new()
-		icon.texture = load(icon_path)
-		icon.custom_minimum_size = Vector2(20, 20)
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		icon.modulate = Color.WHITE if not locked else Color(1, 1, 1, 0.3)
-		row.add_child(icon)
-	var texts := VBoxContainer.new()
-	texts.add_theme_constant_override("separation", -3)
-	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	texts.add_child(_label("%s %s" % [tr(u.name_key), tr("UPG_LEVEL") % GameState.level(id)], 9, COL_TEXT if not locked else Color(COL_SUB, 0.5)))
-	var desc_text := tr(u.desc_key)
-	if id == "tool":
-		desc_text = tr("TOOL_3") if GameState.is_maxed(id) else desc_text % tr("TOOL_%d" % (GameState.tool_tier() + 1))
-	elif id == "hospital":
-		var hs: Array = GameState.balance.get("hospitals", [])
-		desc_text = "최대" if GameState.is_maxed(id) else desc_text % hs[mini(GameState.hospital_stage() + 1, hs.size() - 1)].name
-	elif id == "unit" and GameState.is_maxed(id) and GameState.level("unit") < 3:
-		desc_text = "병원을 확장하면 자리가 생겨요"
-	if locked:
-		var req: Dictionary = u.requires
-		desc_text = "%s Lv.%d 필요" % [tr(GameState.get_upgrade(String(req.id)).name_key), int(req.level)]
-	var d := _label(desc_text, 7, COL_SUB if not locked else Color(COL_SUB, 0.5))
-	d.autowrap_mode = TextServer.AUTOWRAP_OFF
-	d.clip_text = true
-	d.custom_minimum_size = Vector2(110, 0)
-	texts.add_child(d)
-	row.add_child(texts)
-	var buy_text := "잠김" if locked else (tr("UPG_MAX") if GameState.is_maxed(id) else GameState.format_number(GameState.cost(id)))
-	var buy := _button(buy_text, 9)
-	buy.custom_minimum_size = Vector2(46, 0)
-	buy.disabled = not GameState.can_buy(id)
-	if GameState.can_buy(id):
-		var ready := (buy.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
-		ready.bg_color = COL_YELLOW
-		buy.add_theme_stylebox_override("normal", ready)
-		buy.add_theme_color_override("font_color", COL_NAVY)
-	else:
-		buy.add_theme_color_override("font_disabled_color", Color(COL_SUB, 0.5))
-	buy.pressed.connect(func():
-		if GameState.buy(id):
-			Sfx.play("menu_select")
-			_show_settlement())
-	row.add_child(buy)
-	return card
-
-
-func _upgrade_row(id: String) -> HBoxContainer:
-	var u := GameState.get_upgrade(id)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	# 아이콘 그림(assets/ui/upgrade_<id>.png)이 생기면 그걸, 없으면 갈래 색 막대
-	var icon_path := "res://assets/ui/upgrade_%s.png" % id
-	if ResourceLoader.exists(icon_path):
-		var icon := TextureRect.new()
-		icon.texture = load(icon_path)
-		icon.custom_minimum_size = Vector2(20, 20)
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		row.add_child(icon)
-	else:
-		var bar := ColorRect.new()
-		bar.color = GROUP_COLORS.get(String(u.get("group", "tool")), COL_MINT)
-		bar.custom_minimum_size = Vector2(3, 14)
-		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(bar)
-	var name_label := _label("%s %s" % [tr(u.name_key), tr("UPG_LEVEL") % GameState.level(id)], 10, COL_TEXT)
-	name_label.custom_minimum_size = Vector2(130, 0)
-	row.add_child(name_label)
-	var desc_text := tr(u.desc_key)
-	if id == "tool":
-		desc_text = tr("TOOL_3") if GameState.is_maxed(id) else desc_text % tr("TOOL_%d" % (GameState.tool_tier() + 1))
-	elif id == "hospital":
-		var hs: Array = GameState.balance.get("hospitals", [])
-		desc_text = "최대" if GameState.is_maxed(id) else desc_text % hs[mini(GameState.hospital_stage() + 1, hs.size() - 1)].name
-	elif id == "unit" and GameState.is_maxed(id) and not GameState.get_upgrade("unit").has("max_level"):
-		desc_text += " (병원 확장 필요)"
-	elif id == "unit" and GameState.level("unit") >= GameState.level("hospital") and GameState.level("unit") < 3:
-		desc_text = "병원을 확장하면 자리가 생겨요"
-	var desc := _label(desc_text, 10, COL_SUB)
-	desc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(desc)
-	var buy_text := tr("UPG_MAX") if GameState.is_maxed(id) else tr("UPG_BUY") % GameState.format_number(GameState.cost(id))
-	var buy := _button(buy_text, 10)
-	buy.custom_minimum_size = Vector2(80, 0)
-	buy.disabled = not GameState.can_buy(id)
-	if GameState.can_buy(id):
-		# 살 수 있으면 노란 버튼으로 눈에 띄게
-		var ready := (buy.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
-		ready.bg_color = COL_YELLOW
-		buy.add_theme_stylebox_override("normal", ready)
-		buy.add_theme_color_override("font_color", COL_NAVY)
-	else:
-		buy.add_theme_color_override("font_disabled_color", Color(COL_SUB, 0.5))
-	buy.pressed.connect(func():
-		if GameState.buy(id):
-			Sfx.play("menu_select")
-			_show_settlement())
-	row.add_child(buy)
-	return row
 
 
 func _on_next_day() -> void:

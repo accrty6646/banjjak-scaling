@@ -31,12 +31,18 @@ func _ready() -> void:
 	sb.set_corner_radius_all(4)
 	sb.set_content_margin_all(6)
 	panel.add_theme_stylebox_override("panel", sb)
-	panel.position = Vector2(70, 4)
-	panel.custom_minimum_size = Vector2(500, 0)
+	panel.position = Vector2(20, 4)
+	panel.size = Vector2(600, 352)
 	add_child(panel)
+	# 항목이 많아 화면을 넘으면 휠로 내려 볼 수 있게
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(586, 338)
+	panel.add_child(scroll)
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 1)
-	panel.add_child(_box)
+	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_box)
 	visible = false
 
 
@@ -103,20 +109,27 @@ func refresh() -> void:
 		["모두 최대(10)", func(): _all_levels(999)],
 		["모두 0", func(): _all_levels(-999)],
 	]))
+	# 업그레이드는 두 줄로 나눠 보여 줌
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 1)
 	for id in GameState.upgrade_ids():
 		var u := GameState.get_upgrade(id)
 		var max_lv := int(u.get("max_level", 10))
-		_box.add_child(_row("%s  Lv.%d" % [tr(u.name_key), GameState.level(id)], [
+		var r := _row("%s Lv.%d" % [tr(u.name_key), GameState.level(id)], [
 			["-1", func(): _set_level(id, GameState.level(id) - 1)],
 			["+1", func(): _set_level(id, GameState.level(id) + 1)],
 			["+10", func(): _set_level(id, GameState.level(id) + 10)],
 			["최대" if u.has("max_level") else "0", func(): _set_level(id, max_lv if u.has("max_level") else 0)],
-		]))
+		])
+		(r.get_child(0) as Control).custom_minimum_size = Vector2(100, 0)
+		grid.add_child(r)
+	_box.add_child(grid)
 	_box.add_child(HSeparator.new())
 	_box.add_child(_row("저장", [
 		["저장 초기화 (처음부터)", _reset],
 	]))
-	(_box.get_parent() as Control).reset_size()
 
 
 func _add_coins(n: int) -> void:

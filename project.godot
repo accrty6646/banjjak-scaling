@@ -5,7 +5,7 @@ config_version=5
 
 config/name="반짝반짝 스케일링"
 config/description="동물 치석을 깨며 병원을 키우는 인크리멘탈 게임 (프로토타입)"
-run/main_scene="res://scenes/clinic.tscn"
+run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.7")
 
 [autoload]
