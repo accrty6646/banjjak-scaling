@@ -18,15 +18,19 @@ const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허�
 const STRIP_Y := 346.0                 # 아래 대기실 바닥선
 const BENCH_POS := Vector2(80, 338)    # 대기 의자 가운데 아래
 const WALK_SPEED := 70.0
+const DOOR_X := 152.0                  # 진료실 문 가운데 (대기 의자 오른쪽)
+var _entering := {}                    # 대기실에서 진료실 문으로 걸어가는 다음 환자 {sp, x, t, speed}
+var _bubble_t := 0.0                   # "들어오세요~" 말풍선 남은 시간
 const WALK_FRAMES := 8
 ## 도구 교체 단계별 그림과 끝(치석에 닿는 점) 위치: 수동 → 소닉 → 초음파 → 레이저
 ##   manual     전원도 물도 없음. 앞뒤로 긁는 손동작, 긁는 소리
 ##   sonic      압축 공기식: 느리고 둥글게(타원) 떨림, 낮게 웅웅거리는 소리, 물 조금, 뒤쪽에서 공기 새는 김
 ##   ultrasonic 전기식: 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링, 물 많이
 ##   laser      떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
-const TOOLS := ["manual", "sonic", "ultrasonic", "laser"]
-const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "laser": Vector2(0, 7)}
-const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "laser": 1.0}
+##   fossil     화석 발굴기(치과용 미니 착암기, 임시 그림): 앞뒤로 쿵쿵 찍음, 돌가루, 낮게 덜덜거리는 소리, 물 없음
+const TOOLS := ["manual", "sonic", "ultrasonic", "fossil", "laser"]
+const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 7), "laser": Vector2(0, 7)}
+const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0}
 ## 작동음: 소닉은 본편 진동음을 낮게, 초음파와 레이저는 귀가 편한 낮은 소리 (tools/make_tool_sounds.py)
 const TOOL_LOOPS := {"ultrasonic": "res://assets/audio/tool_ultra_loop.wav", "laser": "res://assets/audio/tool_laser_loop.wav"}
 const TOOL_WATER := {"sonic": 0.5, "ultrasonic": 1.4}
@@ -46,7 +50,7 @@ var _stage_colors: Array = []
 ## 치과 유닛 추가: 옆 유닛 환자들 (동물보건사가 자동 치료). {sp, stage, work, done, pop}
 var units: Array = []
 const UNIT_BOX := Vector2(44, 26)
-const UNIT_POS := Vector2(196, 306)    # 아래 줄 첫 미니 창 왼쪽 위
+const UNIT_POS := Vector2(210, 306)    # 아래 줄 첫 미니 창 왼쪽 위
 const UNIT_HELPER_EFF := 0.35          # 옆 유닛: 화면 밖이라 보건사 효율을 간단히 계산 (돌아다니는 시간 포함)
 ## 동물보건사 한 명 = 화면에 계속 보이는 보조 스케일러 하나. {pos(입 그림 좌표), target, has_target, wander_t}
 var helpers: Array = []
@@ -97,6 +101,7 @@ func _ready() -> void:
 	for t in TOOLS:
 		_try_load("tool_" + t, "res://assets/scaling/tool_%s.png" % t)
 	_buzz_streams["sonic"] = _buzz.stream
+	_buzz_streams["fossil"] = _buzz.stream     # 본편 진동음을 아주 낮게 = 덜덜덜
 	for t in TOOL_LOOPS:
 		var wav := load(TOOL_LOOPS[t]) as AudioStreamWAV
 		if wav != null:
@@ -132,6 +137,7 @@ func _next_patient(first := false) -> void:
 	if cheat_species != "":
 		patient = cheat_species
 	_queue.append(_random_animal())
+	_entering = {}
 	patient_stage = cheat_tartar if cheat_tartar > 0 else _random_stage()
 	GameState.mark_seen(patient, patient_stage)
 	_stage_colors = []
@@ -157,12 +163,12 @@ func _generate_tartar(s: int, rng: RandomNumberGenerator) -> void:
 	var a := GameState.animal_info(patient)
 	_level = _level.duplicate()
 	_level["teeth"] = int(a.get("teeth", 5))
-	_level["work"] = float(GameState.stage_info(patient_stage).get("work", 1.0)) * float(a.get("work", 1.0))
+	_level["work"] = float(GameState.stage_info(patient_stage).get("work", 1.0)) * float(a.get("work", 1.0)) * GameState.tartar_work_mult()
 	super._generate_tartar(s, rng)
 
 
 func _scrape_radius(tip: Dictionary) -> float:
-	return GameState.scrape_radius()          # 동물보건사도 같은 도구를 씀
+	return GameState.helper_radius() if _helper_scraping else GameState.scrape_radius()
 
 
 func _kind_colors() -> Array:
@@ -227,13 +233,14 @@ func _scrape(lp: Vector2, delta: float) -> void:
 		delta /= 0.7
 	var before := _removed_work
 	var spd := GameState.helper_speed() if _helper_scraping else GameState.scrape_mult()
-	super._scrape(lp, delta * spd * stage_penalty(patient_stage))
+	var eff := GameState.hardness_eff(patient_stage, GameState.helper_power()) if _helper_scraping else stage_penalty(patient_stage)
+	super._scrape(lp, delta * spd * eff)
 	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)), _screen(lp, _side))
 
 
 func _blob_cleared(blob: int) -> void:
 	super._blob_cleared(blob)
-	var bonus := float(GameState.balance.get("tooth_bonus", 2))
+	var bonus := float(GameState.balance.get("tooth_bonus", 2)) * GameState.tooth_bonus_mult()
 	var info: Dictionary = _blob_info[_side][blob]
 	var pos := _screen(_tooth_centers.get(int(info["tooth"]), info["pos"]), _side)
 	if randf() < GameState.crit_chance():
@@ -253,54 +260,91 @@ func removal_points() -> int:
 	return 0
 
 
-## from: 코인이 튀어나올 화면 위치. 없으면 지갑 숫자에 바로 더함
+## from: 코인이 떨어질 화면 위치. 없으면 지갑 숫자에 바로 더함 (옆 유닛, 보험금)
+## 떨어진 코인은 마우스를 가까이 대야 주움 (코인 자석으로 범위 넓어짐, 자동 수집이면 저절로 날아감).
+## 줍기 전까지는 "오늘" 수입에 안 들어가고, 오래 두면(8초) 사라짐. 하루가 끝나면 남은 코인도 사라짐
 func _add_coins(amount: float, from := Vector2.INF, raw := false) -> void:
 	if not raw:
 		amount *= patient_mult(patient, patient_stage)
 	_patient_coins += amount
 	_coin_acc += amount
-	if _coin_acc >= 1.0:
-		var whole := int(floor(_coin_acc))
-		_coin_acc -= whole
-		today_earned += whole
-		coins_earned.emit(whole)
-		if from == Vector2.INF:
-			shown_today += whole
-		else:
-			_spawn_coins(whole, from)
+	if _coin_acc < 1.0:
+		return
+	var whole := int(floor(_coin_acc))
+	_coin_acc -= whole
+	if from == Vector2.INF:
+		_collect_value(whole)
+		shown_today += whole
+	else:
+		_drop_coins(whole, from)
 
 
-## 코인이 통 튀어 올랐다가 지갑으로 날아감. 큰 금액은 여러 개로 나눠 보임 (최대 5개)
-func _spawn_coins(value: int, from: Vector2) -> void:
+func _collect_value(v: int) -> void:
+	today_earned += v
+	coins_earned.emit(v)
+
+
+## 코인이 통 튀어 올랐다가 근처 바닥에 떨어져 머묾. 큰 금액은 여러 개로 나눔 (최대 5개). 행운의 코인이면 두 배
+func _drop_coins(value: int, from: Vector2) -> void:
 	if _coin_fx.size() >= COIN_MAX:
+		_collect_value(value)                  # 화면에 너무 많으면 바로 넣음
 		shown_today += value
 		return
+	if randf() < GameState.lucky_coin_chance():
+		value *= 2
+		_popup(from + Vector2(0, -16), "", "코인 ×2!", COL_YELLOW)
 	var n := clampi(value, 1, 5)
 	for i in n:
 		var part := value / n + (1 if i < value % n else 0)
-		_coin_fx.append({"pos": from, "vel": Vector2(randf_range(-50, 50), randf_range(-110, -60)),
-				"age": randf_range(0.0, 0.08), "value": part, "start": from})
+		_coin_fx.append({"pos": from, "vel": Vector2(randf_range(-40, 40), randf_range(-90, -50)), "age": 0.0,
+				"value": part, "start": from, "ground": from.y + randf_range(4.0, 12.0), "state": "drop", "fly": 0.0})
+
+
+## 떨어진 코인 전부 줍기 (치트, 테스트)
+func collect_all_coins() -> void:
+	for c in _coin_fx:
+		if c.state == "drop":
+			_pick_coin(c)
+
+
+func _pick_coin(c: Dictionary) -> void:
+	c.state = "fly"
+	c.start = c.pos
+	c.fly = 0.0
+	_collect_value(int(c.value))
 
 
 func _update_coins(delta: float) -> void:
 	_today_pop += delta
 	_coin_sfx_t -= delta
+	var mouse := get_viewport().get_mouse_position()
+	var reach := GameState.pickup_radius()
+	var auto := GameState.auto_collect_delay()
+	var expire := float(GameState.balance.get("coin_expire_sec", 8))
 	for c in _coin_fx:
 		c.age += delta
-		if c.age < COIN_POP_TIME:
-			c.vel.y += 420.0 * delta
-			c.pos += c.vel * delta
-			c.start = c.pos
+		if c.state == "drop":
+			if c.pos.y < c.ground or c.vel.y < 0.0:
+				c.vel.y += 420.0 * delta
+				c.pos += c.vel * delta
+				if c.pos.y >= c.ground and c.vel.y > 0.0:
+					c.pos.y = c.ground
+					c.vel = Vector2(c.vel.x * 0.4, -c.vel.y * 0.3) if c.vel.y > 40.0 else Vector2.ZERO
+			if c.age > 0.15 and ((c.pos as Vector2).distance_to(mouse) <= reach or (auto >= 0.0 and c.age >= auto)):
+				_pick_coin(c)
+				if _coin_sfx_t <= 0.0:
+					Sfx.play("menu_move", -10.0)
+					_coin_sfx_t = 0.05
+			elif auto < 0.0 and c.age > expire:
+				c.value = 0                    # 너무 오래 두어 사라짐
 		else:
-			var t := clampf((c.age - COIN_POP_TIME) / COIN_FLY_TIME, 0.0, 1.0)
+			c.fly += delta
+			var t := clampf(c.fly / COIN_FLY_TIME, 0.0, 1.0)
 			c.pos = (c.start as Vector2).lerp(WALLET_POS, t * t)
 			if t >= 1.0:
 				shown_today += int(c.value)
 				c.value = 0
 				_today_pop = 0.0
-				if _coin_sfx_t <= 0.0:
-					Sfx.play("menu_move", -12.0)
-					_coin_sfx_t = 0.07
 	_coin_fx = _coin_fx.filter(func(c): return int(c.value) > 0)
 	if _coin_fx.is_empty():
 		shown_today = today_earned
@@ -317,17 +361,22 @@ func _end_round() -> void:
 		return
 	_running = false
 	patients_today += 1
-	var pb := float(GameState.balance.get("patient_bonus", 5))
+	var pb := float(GameState.balance.get("patient_bonus", 5)) * GameState.finish_bonus_mult()
 	_add_coins(pb, Vector2(320, 180))
 	_popup(Vector2(320, 180), "", "치료 완료!  +%s" % GameState.format_number(pb * patient_mult(patient, patient_stage)), COL_MINT)
 	var insured := floorf(_patient_coins * GameState.insurance_rate())
 	if insured >= 1.0:
-		_add_coins(insured, Vector2(320, 198), true)
+		_add_coins(insured, Vector2.INF, true)
 		_popup(Vector2(320, 198), "", "보험금  +%s" % GameState.format_number(insured), COL_YELLOW)
 	_add_fx("sparkle", 5, Vector2(320, 170), 0.6, 2.0)
 	Sfx.play("done")
 	_walkers.append({"sp": patient, "x": 320.0, "t": 0.0})
 	_next_delay = GameState.patient_delay()
+	# 다음 환자를 부름: 말풍선 + 의자에서 문까지 걸어감 (대기 시간 안에 도착하게)
+	_bubble_t = 1.3
+	if not _queue.is_empty():
+		var from := BENCH_POS.x - 26.0
+		_entering = {"sp": _queue[0], "x": from, "t": 0.0, "speed": maxf(WALK_SPEED, (DOOR_X - from) / maxf(0.2, _next_delay))}
 	patient_finished.emit()
 
 
@@ -354,6 +403,10 @@ func _process(delta: float) -> void:
 	_update_coins(delta)
 	_update_hint(delta)
 	_update_tool_sound(delta)
+	_bubble_t = maxf(0.0, _bubble_t - delta)
+	if not _entering.is_empty():
+		_entering.t += delta
+		_entering.x = minf(DOOR_X, float(_entering.x) + float(_entering.speed) * delta)
 	for w in _walkers:
 		w.t += delta
 		w.x += WALK_SPEED * delta
@@ -372,7 +425,7 @@ func _new_unit_patient() -> Dictionary:
 	var sp := _random_animal()
 	var st := _random_stage()
 	var a := GameState.animal_info(sp)
-	var work := 2.0 * float(a.get("teeth", 5)) * float(GameState.stage_info(st).get("work", 1.0)) * float(a.get("work", 1.0))
+	var work := 2.0 * float(a.get("teeth", 5)) * float(GameState.stage_info(st).get("work", 1.0)) * float(a.get("work", 1.0)) * GameState.tartar_work_mult()
 	return {"sp": sp, "stage": st, "work": work, "done": 0.0, "pop": 9.0}
 
 
@@ -380,7 +433,8 @@ func _new_unit_patient() -> Dictionary:
 func unit_reward(u: Dictionary) -> float:
 	var teeth := 2.0 * float(GameState.animal_info(u.sp).get("teeth", 5))
 	var raw := float(u.work) * float(GameState.balance.get("coin_per_work", 2.0)) \
-			+ teeth * float(GameState.balance.get("tooth_bonus", 2)) + float(GameState.balance.get("patient_bonus", 5))
+			+ teeth * float(GameState.balance.get("tooth_bonus", 2)) * GameState.tooth_bonus_mult() \
+			+ float(GameState.balance.get("patient_bonus", 5)) * GameState.finish_bonus_mult()
 	return raw * patient_mult(u.sp, int(u.stage)) * (1.0 + GameState.insurance_rate())
 
 
@@ -397,11 +451,11 @@ func _update_units(delta: float) -> void:
 			continue
 		if speed <= 0.0:
 			continue
-		u.done += speed * stage_penalty(int(u.stage)) * delta
+		u.done += speed * GameState.hardness_eff(int(u.stage), GameState.helper_power()) * minf(2.0, pow(GameState.helper_radius() / 6.0, 2.0)) * delta
 		if u.done >= u.work:
 			var c := unit_reward(u)
 			var box := _unit_rect(i)
-			_add_coins(c, box.get_center(), true)
+			_add_coins(c, Vector2.INF, true)
 			_popup(box.position + Vector2(UNIT_BOX.x / 2, -6), "", "+%s" % GameState.format_number(c), COL_MINT)
 			units[i] = _new_unit_patient()
 			units[i].pop = 0.0
@@ -512,12 +566,21 @@ func _draw_hud() -> void:
 	_canvas.draw_rect(Rect2(0, STRIP_Y, 640, 1), Color("2c3350"))
 	_text(Vector2(8, 326), tr("HUD_WAITING"), 9, COL_SUB)
 	_blit("bench", BENCH_POS - Vector2(0, 19))
-	for i in mini(_queue.size(), 3):
+	_draw_door()
+	var skip := 1 if not _entering.is_empty() else 0       # 문으로 걸어가는 중인 환자는 의자에서 뺌
+	for i in range(skip, mini(_queue.size(), 3)):
 		var key := "sit_" + _queue[i]
 		var tex: Texture2D = _tex.get(key)
 		if tex != null:
-			var bottom := BENCH_POS + Vector2(-26 + i * 26, -14)
+			var bottom := BENCH_POS + Vector2(-26 + (i - skip) * 26, -14)
 			_blit(key, bottom - Vector2(0, tex.get_height() / 2.0))
+	if not _entering.is_empty() and float(_entering.x) < DOOR_X - 1.0:
+		var ek := "walk_%s_%d" % [_entering.sp, int(float(_entering.t) * 16.0) % WALK_FRAMES + 1]
+		var et: Texture2D = _tex.get(ek)
+		if et != null:
+			_blit(ek, Vector2(float(_entering.x), STRIP_Y - et.get_height() / 2.0), Vector2(-1, 1))
+	if _bubble_t > 0.0:
+		_draw_bubble(Vector2(DOOR_X, 302), "들어오세요~", minf(1.0, _bubble_t * 4.0))
 	for w in _walkers:
 		var frame := int(w.t * 16.0) % WALK_FRAMES + 1
 		var key := "walk_%s_%d" % [w.sp, frame]
@@ -539,6 +602,34 @@ func _draw_hud() -> void:
 	_draw_hint()
 	for c in _coin_fx:
 		_draw_coin(c.pos, float(c.age))
+	# 코인 줍는 범위 (자석 업그레이드 확인용, 떨어진 코인이 있을 때만 흐리게)
+	if _coin_fx.any(func(c): return c.state == "drop"):
+		_canvas.draw_arc(get_viewport().get_mouse_position(), GameState.pickup_radius(), 0, TAU, 24, Color(COL_YELLOW, 0.25), 1.0)
+
+
+## 진료실 문 (임시 그림): 다음 환자가 지나갈 때 열림
+func _draw_door() -> void:
+	var r := Rect2(DOOR_X - 10, 312, 20, STRIP_Y - 312)
+	_canvas.draw_rect(r.grow(2), Color("2c3350"))
+	var open := not _entering.is_empty() or _bubble_t > 0.0
+	if open:
+		_canvas.draw_rect(r, Color("0b0d16"))
+		_canvas.draw_rect(Rect2(r.position + Vector2(r.size.x - 5, 0), Vector2(5, r.size.y)), Color("7cc4f0"))   # 젖혀진 문짝
+	else:
+		_canvas.draw_rect(r, Color("7cc4f0"))
+		_canvas.draw_rect(Rect2(r.position + Vector2(3, 4), Vector2(14, 8)), Color("c9e6f8"))           # 작은 창
+		_canvas.draw_circle(r.position + Vector2(15, 20), 1.2, Color("1f2233"))                        # 손잡이
+	_text(Vector2(DOOR_X - 14, 309), "진료실", 7, COL_SUB, 28.0, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_bubble(tip: Vector2, text: String, alpha: float) -> void:
+	var font := ThemeDB.fallback_font
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 10
+	var box := Rect2(tip + Vector2(-w / 2.0, -26), Vector2(w, 16)).abs()
+	box.position = box.position.round()
+	_canvas.draw_rect(box, Color(1, 1, 1, 0.95 * alpha))
+	_canvas.draw_colored_polygon(PackedVector2Array([tip + Vector2(-3, -10), tip + Vector2(3, -10), tip + Vector2(0, -5)]), Color(1, 1, 1, 0.95 * alpha))
+	_canvas.draw_string(font, box.position + Vector2(5, 12), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(COL_NAVY, alpha))
 
 
 ## 발바닥 코인 (assets/ui/coin_1~4, 돌면서 날아감). 그림이 없으면 임시 동전
@@ -578,17 +669,21 @@ func _draw_hint() -> void:
 func _draw_helper_tool() -> void:
 	if _mw == 0:
 		return
+	var tool := String(TOOLS[clampi(GameState.level("helper_tool"), 0, TOOLS.size() - 1)])
+	var tex: Texture2D = _tex.get("tool_" + tool)
 	for i in helpers.size():
 		var h: Dictionary = helpers[i]
 		var p := _screen(h.pos, _side)
-		var frame := (int(_anim * 30.0) + i) % 4 + 1 if h.scraping else 1
-		var key := "scaler_universal_%d" % frame
-		if not _tex.has(key):
-			key = "scaler_1"
-		if not _tex.has(key):
-			continue
+		if h.scraping:
+			p += Vector2(sin(_anim * 40.0 + i) * 0.6, 0)        # 긁는 중: 살짝 떨림
 		var tint := Color(0.85, 0.95, 1.0, 0.9)
-		_blit(key, p + Vector2(30, -12) * 0.6, Vector2(0.6, 0.6), tint, SCALER_ANGLE)
+		if tex != null:
+			# 동물보건사 도구 (작게, 원장님 도구와 같은 그림)
+			_canvas.draw_set_transform(p, SCALER_ANGLE, Vector2(0.65, 0.65))
+			_canvas.draw_texture(tex, -TOOL_TIPS.get(tool, Vector2.ZERO), tint)
+			_canvas.draw_set_transform(Vector2.ZERO)
+		else:
+			_blit("scaler_1", p + Vector2(30, -12) * 0.6, Vector2(0.6, 0.6), tint, SCALER_ANGLE)
 
 
 ## 비버테일 팁은 처음엔 없음 (나중에 아이템으로 넣을 수 있게 원본 코드는 그대로 둠). 팁 버튼도 숨김
@@ -620,8 +715,9 @@ func cheat_clear_patient() -> void:
 		var guard := 0
 		while not (_cells[s] as Dictionary).is_empty() and guard < 5000:
 			var c: Vector2i = (_cells[s] as Dictionary).keys()[0]
-			_scrape(Vector2(c * CELL) + Vector2(1.5, 1.5), 0.5)
+			_scrape(Vector2(c * CELL) + Vector2(1.5, 1.5), 50.0)
 			guard += 1
+	collect_all_coins()
 
 
 ## 고른 동물·치석으로 지금 환자를 바로 바꿈 (환자 사이 대기 중이면 바로 다음 환자를 부름)
@@ -733,6 +829,14 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 				if randf() < 0.5:
 					_spawn_bit(_tip, randi_range(0, 2))
 				_hit_t = 0.09
+		"fossil":
+			# 착암기: 치석에 닿아 있으면 쿵쿵 찍을 때마다 반동, 돌가루, 낮은 타격음
+			if _on_tartar and _hit_t <= 0.0:
+				_kick = 1.0
+				Sfx.play("hit_ultra_%d" % randi_range(1, 3), -7.0 + randf_range(-1.5, 0.5))
+				for i in 2:
+					_spawn_bit(_tip, randi_range(1, 2))
+				_hit_t = 0.07
 		"laser":
 			# 빔이 치석을 부술 때마다 '퐁' 하고 터짐
 			if _on_tartar and _hit_t <= 0.0:
@@ -746,6 +850,14 @@ func _emit_water(delta: float, on_tooth: bool) -> void:
 	match current_tool():
 		"manual":
 			pass
+		"fossil":
+			# 물 대신 돌가루 (회색 점이 흩날림)
+			_drop_acc += delta * 25.0
+			while _drop_acc >= 1.0:
+				_drop_acc -= 1.0
+				if on_tooth:
+					_drops.append({"pos": _tip, "vel": Vector2(randf_range(-40, 40), randf_range(-60, -10)),
+							"age": 0.0, "life": randf_range(0.2, 0.4), "col": Color("b4b4b0") if randf() < 0.7 else Color("8a8a88")})
 		"laser":
 			_drop_acc += delta * 30.0
 			while _drop_acc >= 1.0:
@@ -799,6 +911,10 @@ func _draw_scaler() -> void:
 			# 전기 진동: 앞뒤 직선으로 아주 빠르게 + 치석을 칠 때마다 손잡이 쪽으로 툭 튕겼다 돌아옴
 			if _vibrating:
 				pos += axis * ((0.8 if int(_anim * 90.0) % 2 == 0 else -0.8) + _kick * 2.5)
+		"fossil":
+			# 착암기: 앞뒤로 쿵쿵 (손잡이 쪽으로 튀었다 찍음)
+			if _vibrating:
+				pos += axis * (absf(sin(_anim * 45.0)) * 2.5 + _kick * 2.0)
 		"laser":
 			# 레이저는 치석에 대지 않음: 커서보다 손잡이 쪽으로 떨어져 있고, 쏠 때 살짝 반동
 			pos += axis * LASER_GAP

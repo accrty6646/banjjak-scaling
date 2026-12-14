@@ -16,15 +16,17 @@ const COL_TEXT := Color("f4f6fb")
 const COL_SUB := Color("c9d3e6")
 const COL_MINT := Color("a9dcc9")
 const COL_YELLOW := Color("f2d16b")
-const GROUP_COLORS := {"tool": Color("a9dcc9"), "staff": Color("7cc4f0"), "clinic": Color("f2d16b")}
-const GROUP_NAMES := {"tool": "손 도구", "staff": "동물보건사", "clinic": "병원 운영"}
+const GROUP_COLORS := {"tool": Color("a9dcc9"), "staff": Color("7cc4f0"), "clinic": Color("f2d16b"),
+		"tartar": Color("d8b07a"), "money": Color("ffb3c7")}
+const GROUP_NAMES := {"tool": "손 도구", "staff": "동물보건사", "clinic": "병원 운영", "tartar": "치석", "money": "돈"}
 ## 갈래가 뻗는 방향 (화면 좌표: 위가 -y)
-const GROUP_DIRS := {"tool": Vector2(-1.0, -0.55), "staff": Vector2(1.0, -0.55), "clinic": Vector2(0.0, 1.0)}
+const GROUP_DIRS := {"tool": Vector2(-1.0, -0.75), "staff": Vector2(1.0, -0.75), "money": Vector2(1.0, 0.55),
+		"tartar": Vector2(-1.0, 0.55), "clinic": Vector2(0.0, 1.0)}
 const STEP := 92.0                 # 부모에서 자식까지 거리
 const CARD := Vector2(92, 34)
 const ZOOM_MIN := 0.4
 const ZOOM_MAX := 2.2
-const ZOOM_ICON := 0.7             # 이보다 작게 축소하면 카드 대신 아이콘만
+const ZOOM_ICON := 0.55            # 이보다 작게 축소하면 카드 대신 아이콘만
 
 var zoom := 0.85
 var pan := Vector2.ZERO            # 화면 가운데 기준 이동량
@@ -77,7 +79,7 @@ func _layout() -> void:
 	for root in children.get("", []):
 		var g := String(GameState.get_upgrade(root).get("group", "tool"))
 		var dir: Vector2 = (GROUP_DIRS.get(g, Vector2.RIGHT) as Vector2).normalized()
-		_place(root, dir * STEP * 1.2, dir, children, 0)
+		_place(root, dir * STEP * 1.5, dir, children, 0)
 
 
 ## 자식이 하나면 같은 방향으로 이어 가며 살짝 휘게, 여럿이면 부채꼴로 벌림
@@ -120,7 +122,7 @@ func _build_cards() -> void:
 		_world.add_child(gl)
 		gl.reset_size()
 		var dir: Vector2 = (GROUP_DIRS[g] as Vector2).normalized()
-		gl.set_meta("at", dir * STEP * 0.6)
+		gl.set_meta("at", dir * STEP * 0.8)
 		_cards["_g_" + g] = gl
 	for id in GameState.upgrade_ids():
 		var card := _make_card(id)
@@ -356,10 +358,12 @@ static func desc_text(id: String) -> String:
 	var u := GameState.get_upgrade(id)
 	var text := TranslationServer.translate(u.desc_key)
 	if id == "tool":
-		text = TranslationServer.translate("TOOL_3") if GameState.is_maxed(id) else text % TranslationServer.translate("TOOL_%d" % (GameState.tool_tier() + 1))
+		text = TranslationServer.translate("TOOL_4") if GameState.is_maxed(id) else text % TranslationServer.translate("TOOL_%d" % (GameState.tool_tier() + 1))
 	elif id == "hospital":
 		var hs: Array = GameState.balance.get("hospitals", [])
 		text = "최대" if GameState.is_maxed(id) else text % hs[mini(GameState.hospital_stage() + 1, hs.size() - 1)].name
+	elif id == "helper_tool":
+		text = TranslationServer.translate("TOOL_4") if GameState.is_maxed(id) else text % TranslationServer.translate("TOOL_%d" % (GameState.level("helper_tool") + 1))
 	elif id == "unit" and GameState.is_maxed(id) and GameState.level("unit") < 3:
 		text = "병원을 확장하면 자리가 생겨요"
 	return text

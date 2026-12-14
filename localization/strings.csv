@@ -19,7 +19,8 @@ UPG_TOOL,도구 교체,Upgrade tool
 UPG_TOOL_DESC,힘·범위·속도 크게 상승 · 다음: %s,Big power/range/speed boost · Next: %s
 TOOL_1,소닉 스케일러,Sonic scaler
 TOOL_2,초음파 스케일러,Ultrasonic scaler
-TOOL_3,레이저 스케일러,Laser scaler
+TOOL_3,화석 발굴기,Fossil drill
+TOOL_4,레이저 스케일러,Laser scaler
 UPG_TRAINING,보건사 속도,Vet tech speed
 UPG_TRAINING_DESC,긁는 속도와 이동 속도 +25%,Scrape and move speed +25%
 UPG_WAITING,대기실 정리,Tidy waiting room
@@ -44,3 +45,27 @@ UPG_RANGE,긁는 범위,Scraping range
 UPG_RANGE_DESC,한 번에 긁는 넓이 증가,Wider scraping area
 UPG_FOCUS,보건사 꼼꼼함,Vet tech focus
 UPG_FOCUS_DESC,헤매지 않고 치석을 바로 찾아감,Finds tartar without wandering
+UPG_HELPER_POWER,보건사 긁는 힘,Vet tech power
+UPG_HELPER_POWER_DESC,보건사 스케일러 힘 +0.25,Vet tech scraping power +0.25
+UPG_HELPER_RANGE,보건사 긁는 범위,Vet tech range
+UPG_HELPER_RANGE_DESC,보건사 스케일러 범위 넓어짐,Wider vet tech scraping
+UPG_HELPER_TOOL,보건사 도구 교체,Vet tech tools
+UPG_HELPER_TOOL_DESC,보건사 도구 힘·범위·속도 크게 상승 · 다음: %s,Big boost for vet tech tools · Next: %s
+UPG_SOFTENER,치석 연화제,Tartar softener
+UPG_SOFTENER_DESC,모든 치석 단단함 -6%,All tartar hardness -6%
+UPG_THIN,얇은 치석,Thinner tartar
+UPG_THIN_DESC,치석 양 -5% (더 빨리 끝남),Tartar amount -5%
+UPG_RESEARCH,다음 치석 연구,Tartar research
+UPG_RESEARCH_DESC,치석·동물이 열리는 목표 -8%,Unlock goals -8%
+UPG_COIN_VALUE,치석 값,Tartar value
+UPG_COIN_VALUE_DESC,모든 코인 +10%,All coins +10%
+UPG_LUCKY_COIN,행운의 코인,Lucky coins
+UPG_LUCKY_COIN_DESC,떨어지는 코인이 두 배일 확률 +2%,+2% chance dropped coins are doubled
+UPG_TOOTH_BONUS,치아 보너스,Tooth bonus
+UPG_TOOTH_BONUS_DESC,이빨 하나 끝낼 때 보너스 +50%,Tooth clear bonus +50%
+UPG_FINISH_BONUS,진료 완료 보너스,Finish bonus
+UPG_FINISH_BONUS_DESC,환자 한 마리 끝낼 때 보너스 +50%,Patient finish bonus +50%
+UPG_MAGNET,코인 자석,Coin magnet
+UPG_MAGNET_DESC,코인을 줍는 범위 넓어짐,Wider coin pickup
+UPG_AUTO_COLLECT,자동 수집,Auto collect
+UPG_AUTO_COLLECT_DESC,떨어진 코인이 저절로 지갑으로 (레벨마다 빨라짐),Dropped coins fly to wallet by themselves

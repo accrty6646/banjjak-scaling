@@ -18,9 +18,10 @@ func _clear_patient(g) -> void:
 		var guard := 0
 		while not g._cells[s].is_empty() and guard < 5000:
 			var c: Vector2i = g._cells[s].keys()[0]
-			g._scrape(Vector2(c * 3) + Vector2(1.5, 1.5), 0.5)
+			g._scrape(Vector2(c * 3) + Vector2(1.5, 1.5), 50.0)
 			guard += 1
 	g._side = 1
+	g.collect_all_coins()
 
 
 func _initialize() -> void:
@@ -72,9 +73,9 @@ func _run() -> void:
 	gs.levels["power"] = 0
 	gs.levels["range"] = 0
 	# 업그레이드 나무: 앞 단계가 있어야 열림
-	_check(gs.is_locked("tip") and gs.is_locked("focus") and not gs.is_locked("power"), "tree locks")
+	_check(gs.is_locked("research") and gs.is_locked("focus") and not gs.is_locked("power"), "tree locks")
 	gs.coins = 100000
-	_check(not gs.buy("tip"), "locked buy")
+	_check(not gs.buy("research"), "locked buy")
 	gs.coins = 0
 	_check(g.helpers.size() == 4, "helper scalers=%d" % g.helpers.size())
 	# 비버테일 팁 없음
@@ -126,7 +127,7 @@ func _run() -> void:
 	_check(gs.coins == 1000, "cheat coins")
 	gs.coins = 0
 	main.cheat._set_level("tool", 99)
-	_check(gs.level("tool") == 3, "cheat level clamp")
+	_check(gs.level("tool") == 4, "cheat level clamp")
 	main.cheat._set_level("tool", 0)
 	# 동물/치석 고르기
 	main.cheat._pick_species("husky")
@@ -211,6 +212,30 @@ func _run() -> void:
 	main.restart_from_scratch()
 	await process_frame
 	_check(g._running and not main.settling and gs.day == 1, "new clinic day 1")
+	# 새 갈래: 치석, 돈, 보건사 장비, 코인 줍기, 화석 발굴기
+	gs.levels["softener"] = 5
+	gs.levels["power"] = 0
+	gs.levels["tool"] = 0
+	_check(gs.hardness_eff(1) > 0.4, "softener eff=%f" % gs.hardness_eff(1))
+	gs.levels["softener"] = 0
+	gs.levels["helper_tool"] = 1
+	_check(gs.helper_power() > gs.power() and gs.helper_radius() > gs.scrape_radius(), "helper tool %f %f %f %f" % [gs.helper_power(), gs.power(), gs.helper_radius(), gs.scrape_radius()])
+	gs.levels["helper_tool"] = 0
+	_check(gs.get_upgrade("insurance").group == "money", "insurance in money")
+	g._coin_fx.clear()
+	var e0: int = g.today_earned
+	g._drop_coins(5, Vector2(100, 100))
+	_check(g.today_earned == e0 and g._coin_fx.size() > 0, "coins wait on the floor")
+	g.collect_all_coins()
+	_check(g.today_earned == e0 + 5, "coins collected")
+	gs.levels["auto_collect"] = 8
+	_check(gs.auto_collect_delay() >= 0.0, "auto collect")
+	gs.levels["auto_collect"] = 0
+	gs.levels["tool"] = 3
+	_check(g.current_tool() == "fossil", "tier 3 = fossil drill")
+	gs.levels["tool"] = 4
+	_check(g.current_tool() == "laser", "tier 4 = laser")
+	gs.levels["tool"] = 0
 	# Esc 일시 정지
 	main.toggle_pause()
 	_check(paused and main._pause.visible, "pause open")

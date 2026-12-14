@@ -146,10 +146,62 @@ func scrape_radius() -> float:
 			+ level("tool") * float(balance.get("tool_radius", 1.5))
 
 
-## 힘 ÷ 단단함 의 제곱 (최대 1.5). 힘이 단단함의 절반이면 1/4 속도
-func hardness_eff(stage: int) -> float:
-	var h := float(stage_info(stage).get("hardness", 1.0))
-	return minf(1.5, pow(power() / maxf(0.1, h), 2.0))
+## 힘 ÷ 단단함 의 제곱 (최대 1.5). 힘이 단단함의 절반이면 1/4 속도. pw 를 안 주면 원장님 힘
+func hardness_eff(stage: int, pw := -1.0) -> float:
+	var h := float(stage_info(stage).get("hardness", 1.0)) * maxf(0.2, 1.0 - level("softener") * upg_effect("softener"))
+	return minf(1.5, pow((power() if pw < 0.0 else pw) / maxf(0.1, h), 2.0))
+
+
+func upg_effect(id: String) -> float:
+	return float(get_upgrade(id).get("effect", 0.0))
+
+
+# --- 동물보건사 장비 (원장님 장비와 따로) ---
+
+func helper_power() -> float:
+	return float(balance.get("base_power", 1.0)) + level("helper_power") * upg_effect("helper_power") \
+			+ level("helper_tool") * float(balance.get("tool_power", 2.5))
+
+
+func helper_radius() -> float:
+	return float(balance.get("base_radius", 3.0)) + level("helper_range") * upg_effect("helper_range") \
+			+ level("helper_tool") * float(balance.get("tool_radius", 1.5))
+
+
+# --- 치석 갈래 ---
+
+## 치석 양 배율 (얇은 치석)
+func tartar_work_mult() -> float:
+	return maxf(0.3, 1.0 - level("thin") * upg_effect("thin"))
+
+
+# --- 돈 갈래 ---
+
+func coin_mult() -> float:
+	return 1.0 + level("coin_value") * upg_effect("coin_value")
+
+
+func lucky_coin_chance() -> float:
+	return level("lucky_coin") * upg_effect("lucky_coin")
+
+
+func tooth_bonus_mult() -> float:
+	return 1.0 + level("tooth_bonus") * upg_effect("tooth_bonus")
+
+
+func finish_bonus_mult() -> float:
+	return 1.0 + level("finish_bonus") * upg_effect("finish_bonus")
+
+
+func pickup_radius() -> float:
+	return float(balance.get("pickup_radius", 10)) + level("magnet") * upg_effect("magnet")
+
+
+## 떨어진 코인이 저절로 날아가기까지 걸리는 시간 (자동 수집 없으면 -1)
+func auto_collect_delay() -> float:
+	if level("auto_collect") <= 0:
+		return -1.0
+	return maxf(0.2, 3.2 - level("auto_collect") * upg_effect("auto_collect"))
 
 
 ## 앞 단계 업그레이드를 올려야 열림 (balance.json "requires": {"id", "level"})
@@ -183,7 +235,7 @@ func day_length() -> float:
 
 ## 정밀 팁: 이빨 하나를 다 깎았을 때 보너스가 2배가 될 확률
 func crit_chance() -> float:
-	return level("tip") * float(get_upgrade("tip").get("effect", 0.0)) + perm_level("lucky") * float(get_perm("lucky").get("effect", 0.01))
+	return perm_level("lucky") * float(get_perm("lucky").get("effect", 0.01))
 
 
 func helper_count() -> int:
@@ -192,7 +244,8 @@ func helper_count() -> int:
 
 ## 동물보건사 한 명이 긁는 속도 (사람 손 기준 1.0). 보건사 속도 업그레이드로 +25%씩
 func helper_speed() -> float:
-	return float(balance.get("helper_speed", 0.3)) * (1.0 + level("training") * float(get_upgrade("training").get("effect", 0.25)))
+	return float(balance.get("helper_speed", 0.3)) * (1.0 + level("training") * float(get_upgrade("training").get("effect", 0.25))) \
+			* pow(float(balance.get("tool_speed", 1.5)), level("helper_tool"))
 
 
 ## 동물보건사 이동 속도 (px/초)
@@ -216,7 +269,7 @@ func settle_day(earned: int) -> void:
 
 ## 해금 목표 배율 (입소문 영구 업그레이드로 줄어듦)
 func unlock_scale() -> float:
-	return maxf(0.3, 1.0 - perm_level("mouth") * float(get_perm("mouth").get("effect", 0.1)))
+	return maxf(0.2, (1.0 - perm_level("mouth") * float(get_perm("mouth").get("effect", 0.1))) * (1.0 - level("research") * upg_effect("research")))
 
 
 func tartar_stages() -> Array:
@@ -281,9 +334,9 @@ func unit_count() -> int:
 	return 1 + level("unit")
 
 
-## 모든 코인에 곱하는 배율: 병원 단계 × 원장 경력
+## 모든 코인에 곱하는 배율: 병원 단계 × 원장 경력 × 치석 값
 func income_mult() -> float:
-	return float(hospital_info().get("mult", 1.0)) * (1.0 + perm_level("career") * float(get_perm("career").get("effect", 0.1)))
+	return float(hospital_info().get("mult", 1.0)) * (1.0 + perm_level("career") * float(get_perm("career").get("effect", 0.1))) * coin_mult()
 
 
 # --- 새로 병원 열기 (환생) ------------------------------------------------------

@@ -51,24 +51,11 @@
       "base_cost": 600,
       "growth": 16,
       "effect": 1,
-      "max_level": 3,
+      "max_level": 4,
       "group": "tool",
       "requires": {
         "id": "range",
         "level": 2
-      }
-    },
-    {
-      "id": "tip",
-      "name_key": "UPG_TIP",
-      "desc_key": "UPG_TIP_DESC",
-      "base_cost": 150,
-      "growth": 1.3,
-      "effect": 0.02,
-      "group": "tool",
-      "requires": {
-        "id": "tool",
-        "level": 1
       }
     },
     {
@@ -108,6 +95,176 @@
       }
     },
     {
+      "id": "helper_power",
+      "name_key": "UPG_HELPER_POWER",
+      "desc_key": "UPG_HELPER_POWER_DESC",
+      "base_cost": 150,
+      "growth": 1.7,
+      "effect": 0.25,
+      "group": "staff",
+      "requires": {
+        "id": "helper",
+        "level": 1
+      }
+    },
+    {
+      "id": "helper_range",
+      "name_key": "UPG_HELPER_RANGE",
+      "desc_key": "UPG_HELPER_RANGE_DESC",
+      "base_cost": 250,
+      "growth": 1.8,
+      "effect": 0.5,
+      "group": "staff",
+      "requires": {
+        "id": "helper_power",
+        "level": 1
+      },
+      "max_level": 10
+    },
+    {
+      "id": "helper_tool",
+      "name_key": "UPG_HELPER_TOOL",
+      "desc_key": "UPG_HELPER_TOOL_DESC",
+      "base_cost": 2000,
+      "growth": 16,
+      "effect": 1,
+      "group": "staff",
+      "requires": {
+        "id": "helper_range",
+        "level": 2
+      },
+      "max_level": 4
+    },
+    {
+      "id": "softener",
+      "name_key": "UPG_SOFTENER",
+      "desc_key": "UPG_SOFTENER_DESC",
+      "base_cost": 50,
+      "growth": 1.6,
+      "effect": 0.06,
+      "group": "tartar",
+      "max_level": 10
+    },
+    {
+      "id": "thin",
+      "name_key": "UPG_THIN",
+      "desc_key": "UPG_THIN_DESC",
+      "base_cost": 120,
+      "growth": 1.7,
+      "effect": 0.05,
+      "group": "tartar",
+      "requires": {
+        "id": "softener",
+        "level": 1
+      },
+      "max_level": 10
+    },
+    {
+      "id": "research",
+      "name_key": "UPG_RESEARCH",
+      "desc_key": "UPG_RESEARCH_DESC",
+      "base_cost": 500,
+      "growth": 2.2,
+      "effect": 0.08,
+      "group": "tartar",
+      "requires": {
+        "id": "thin",
+        "level": 1
+      },
+      "max_level": 6
+    },
+    {
+      "id": "coin_value",
+      "name_key": "UPG_COIN_VALUE",
+      "desc_key": "UPG_COIN_VALUE_DESC",
+      "base_cost": 25,
+      "growth": 1.5,
+      "effect": 0.1,
+      "group": "money"
+    },
+    {
+      "id": "lucky_coin",
+      "name_key": "UPG_LUCKY_COIN",
+      "desc_key": "UPG_LUCKY_COIN_DESC",
+      "base_cost": 60,
+      "growth": 1.6,
+      "effect": 0.02,
+      "group": "money",
+      "requires": {
+        "id": "coin_value",
+        "level": 1
+      },
+      "max_level": 25
+    },
+    {
+      "id": "tooth_bonus",
+      "name_key": "UPG_TOOTH_BONUS",
+      "desc_key": "UPG_TOOTH_BONUS_DESC",
+      "base_cost": 100,
+      "growth": 1.6,
+      "effect": 0.5,
+      "group": "money",
+      "requires": {
+        "id": "lucky_coin",
+        "level": 1
+      }
+    },
+    {
+      "id": "finish_bonus",
+      "name_key": "UPG_FINISH_BONUS",
+      "desc_key": "UPG_FINISH_BONUS_DESC",
+      "base_cost": 200,
+      "growth": 1.7,
+      "effect": 0.5,
+      "group": "money",
+      "requires": {
+        "id": "tooth_bonus",
+        "level": 1
+      }
+    },
+    {
+      "id": "insurance",
+      "name_key": "UPG_INSURANCE",
+      "desc_key": "UPG_INSURANCE_DESC",
+      "base_cost": 300,
+      "growth": 1.4,
+      "effect": 0.05,
+      "max_level": 20,
+      "group": "money",
+      "requires": {
+        "id": "finish_bonus",
+        "level": 1
+      }
+    },
+    {
+      "id": "magnet",
+      "name_key": "UPG_MAGNET",
+      "desc_key": "UPG_MAGNET_DESC",
+      "base_cost": 30,
+      "growth": 1.5,
+      "effect": 4,
+      "group": "money",
+      "requires": {
+        "id": "coin_value",
+        "level": 1
+      },
+      "max_level": 10
+    },
+    {
+      "id": "auto_collect",
+      "name_key": "UPG_AUTO_COLLECT",
+      "desc_key": "UPG_AUTO_COLLECT_DESC",
+      "base_cost": 300,
+      "growth": 2.0,
+      "effect": 0.4,
+      "group": "money",
+      "requires": {
+        "id": "magnet",
+        "level": 2
+      },
+      "max_level": 8
+    },
+    {
       "id": "hours",
       "name_key": "UPG_HOURS",
       "desc_key": "UPG_HOURS_DESC",
@@ -132,20 +289,6 @@
       }
     },
     {
-      "id": "insurance",
-      "name_key": "UPG_INSURANCE",
-      "desc_key": "UPG_INSURANCE_DESC",
-      "base_cost": 300,
-      "growth": 1.4,
-      "effect": 0.05,
-      "max_level": 20,
-      "group": "clinic",
-      "requires": {
-        "id": "waiting",
-        "level": 1
-      }
-    },
-    {
       "id": "hospital",
       "name_key": "UPG_HOSPITAL",
       "desc_key": "UPG_HOSPITAL_DESC",
@@ -155,7 +298,7 @@
       "max_level": 3,
       "group": "clinic",
       "requires": {
-        "id": "insurance",
+        "id": "waiting",
         "level": 1
       }
     },
@@ -468,5 +611,7 @@
   "tool_power": 2.5,
   "tool_radius": 1.5,
   "tool_speed": 1.5,
-  "helper_move": 40
+  "helper_move": 40,
+  "pickup_radius": 10,
+  "coin_expire_sec": 8
 }

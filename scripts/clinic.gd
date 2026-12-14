@@ -10,7 +10,8 @@ const COL_SUB := Color("c9d3e6")
 const COL_MINT := Color("a9dcc9")
 const COL_YELLOW := Color("f2d16b")
 ## 업그레이드 갈래 색: 손 도구 / 동물보건사 / 병원 운영
-const GROUP_COLORS := {"tool": Color("a9dcc9"), "staff": Color("7cc4f0"), "clinic": Color("f2d16b")}
+const GROUP_COLORS := {"tool": Color("a9dcc9"), "staff": Color("7cc4f0"), "clinic": Color("f2d16b"),
+		"tartar": Color("d8b07a"), "money": Color("ffb3c7")}
 
 var game: ClinicScaling
 var settling := false
