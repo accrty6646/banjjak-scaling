@@ -131,7 +131,7 @@ func _run() -> void:
 	main.cheat._set_level("tool", 0)
 	# 동물/치석 고르기
 	main.cheat._pick_species("husky")
-	_check(g.patient == "husky" and g.species == "dog", "cheat species=%s" % g.patient)
+	_check(g.patient == "husky" and g.species == "husky", "cheat species=%s" % g.patient)
 	main.cheat._pick_tartar(4)
 	_check(g.patient_stage == 4 and is_equal_approx(g._level["work"], 4.0 * 2.0) and g._level["teeth"] == 7, "cheat tartar stage 4 husky")
 	main.cheat._pick_tartar(1)

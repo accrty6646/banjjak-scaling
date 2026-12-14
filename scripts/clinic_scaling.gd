@@ -132,6 +132,13 @@ func start_day() -> void:
 	_next_patient(true)
 
 
+## 동물별 입 그림이 있으면 그걸 쓰고, 아직 없으면 개 입을 씀
+static func mouth_for(animal: String) -> String:
+	if ResourceLoader.exists("res://assets/scaling/mouth_%s_base.png" % animal):
+		return animal
+	return "dog"
+
+
 func _next_patient(first := false) -> void:
 	patient = _queue.pop_front()
 	if cheat_species != "":
@@ -146,7 +153,7 @@ func _next_patient(first := false) -> void:
 		for h in shades:
 			row.append(Color(String(h)))
 		_stage_colors.append(row)
-	species = "cat" if patient == "cat" else "dog"
+	species = mouth_for(patient)
 	var keep_time := _time_left
 	_load_mouth()
 	_setup_round()
