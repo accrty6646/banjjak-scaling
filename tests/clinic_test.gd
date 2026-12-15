@@ -306,7 +306,7 @@ func _run() -> void:
 	gs.levels["power"] = 0
 	main._last_tool = 0
 	gs.tartar_run = 0.0
-	# 동물보건사: 의자(입) 하나당 2명, 전체 10명까지. 본 의자에 2명, 나머지는 유닛마다 2명
+	# 동물보건사: 의자(입) 하나당 2명, 전체 8명까지. 본 의자에 2명, 나머지는 유닛마다 2명
 	gs.reset_run()
 	gs.levels["helper"] = 2
 	_check(gs.helper_cap() == 2 and gs.is_maxed("helper"), "helper cap 1 chair")

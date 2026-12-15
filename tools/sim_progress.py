@@ -16,7 +16,7 @@ def locked(i):
     r = U[i].get('requires'); return bool(r) and lv[r['id']] < r['level']
 def maxed(i):
     if i == 'unit': return lv[i] >= lv['hospital']
-    if i == 'helper': return lv[i] >= min(10, 2 * (1 + lv['unit']))
+    if i == 'helper': return lv[i] >= min(8, 2 * (1 + lv['unit']))
     return 'max_level' in U[i] and lv[i] >= U[i]['max_level']
 TPL = b['tool_power_levels']
 tool = lambda: max(i for i, n in enumerate(TPL) if lv['power'] >= n)

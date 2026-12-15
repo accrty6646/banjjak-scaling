@@ -381,7 +381,7 @@ static func desc_text(id: String) -> String:
 		if nxt > 0:
 			text = TranslationServer.translate("UPG_POWER_NEXT") % [text, nxt, TranslationServer.translate("TOOL_%d" % (GameState.tool_tier_at(nxt)))]
 	elif id == "helper":
-		# 입 하나당 2명, 전체 10명: 자리가 다 차면 유닛을 늘려야 함
+		# 입 하나당 2명, 전체 8명: 자리가 다 차면 유닛을 늘려야 함
 		text += "\n지금 %d / %d명 (의자 하나에 2명, 최대 %d명)" % [GameState.helper_count(), GameState.helper_cap(), GameState.HELPERS_MAX]
 		if GameState.is_maxed(id) and GameState.helper_count() < GameState.HELPERS_MAX:
 			text += "\n치과 유닛을 늘리면 더 고용할 수 있어요"

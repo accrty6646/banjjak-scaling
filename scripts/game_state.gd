@@ -124,7 +124,7 @@ func is_maxed(id: String) -> bool:
 	if id == "unit":
 		return level(id) >= level("hospital")       # 유닛은 병원 자리 수까지만
 	if id == "helper":
-		return level(id) >= helper_cap()            # 보건사는 입 하나당 2명, 전체 10명까지
+		return level(id) >= helper_cap()            # 보건사는 입 하나당 2명, 전체 8명까지
 	return u.has("max_level") and level(id) >= int(u.max_level)
 
 
@@ -314,9 +314,9 @@ func helper_count() -> int:
 
 ## 입(진료 의자) 하나에 일하는 보건사 수 상한, 전체 상한
 const HELPERS_PER_MOUTH := 2
-const HELPERS_MAX := 10
+const HELPERS_MAX := 8
 
-## 지금 병원에 둘 수 있는 보건사 수: 입 하나당 2명, 전체 10명까지
+## 지금 병원에 둘 수 있는 보건사 수: 입 하나당 2명, 전체 8명까지
 func helper_cap() -> int:
 	return mini(HELPERS_MAX, HELPERS_PER_MOUTH * unit_count())
 
