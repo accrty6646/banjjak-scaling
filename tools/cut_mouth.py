@@ -23,6 +23,8 @@ SIZE = (560, 220)
 GUM0 = (232, 160, 168)
 INSIDE_DARK = (74, 48, 64)
 MIN_RING = 0.35
+MAX_AREA = {"mammoth": 12000}   # 매머드 어금니는 아주 큼
+MIN_RING_BY = {"sabertooth": 0.25}   # 아래 앞니 첫 개는 입술 가장자리에 붙어 있음
 
 
 def cut(name):
@@ -52,7 +54,7 @@ def cut(name):
         comp = lab_b == i
         area = comp.sum()
         ys, xs = np.where(comp)
-        if area < 25 * k or area > 4000 * k or ys.min() == 0 or xs.min() == 0 or ys.max() == H - 1 or xs.max() == W - 1:
+        if area < 25 * k or area > MAX_AREA.get(name, 4000) * k or ys.min() == 0 or xs.min() == 0 or ys.max() == H - 1 or xs.max() == W - 1:
             continue
         if not (comp & near).any():
             continue
@@ -64,7 +66,7 @@ def cut(name):
         c = comp[y0:y1, x0:x1]
         ring = ndi.binary_dilation(c, iterations=pad) & ~ndi.binary_dilation(c, iterations=int(2.5 * sc))
         frac = ((gum | inside)[y0:y1, x0:x1] & ring).sum() / max(1, ring.sum())
-        if frac < MIN_RING:
+        if frac < MIN_RING_BY.get(name, MIN_RING):
             continue
         # 입꼬리의 가는 반달 하이라이트 같은 얇은 조각은 뺌
         if area / float(c.shape[0] * c.shape[1]) < 0.12 or min(sl[0].stop - sl[0].start, sl[1].stop - sl[1].start) < 4 * sc:

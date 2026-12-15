@@ -144,7 +144,7 @@ func _run() -> void:
 	_check(gs.next_unlock().animals == ["mammoth", "sabertooth"], "next unlock mammoth sabertooth")
 	main.cheat._next_tier()
 	_check(gs.next_unlock().animals == ["dino"] and gs.max_stage() == 5, "next unlock dino")
-	_check(g.mouth_for("sabertooth") == "wolf" and g.sprite_for("mammoth") == "mammoth" and g.sprite_for("wolf") == "wolf", "fallback art")
+	_check(g.mouth_for("sabertooth") == "sabertooth" and g.mouth_for("mammoth") == "mammoth" and g.sprite_for("mammoth") == "mammoth" and g.sprite_for("wolf") == "wolf", "fallback art")
 	var keep_lv: int = gs.level("scaler")
 	gs.levels["scaler"] = 0
 	var r0: float = gs.scrape_anim_rate()
