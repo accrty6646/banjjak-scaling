@@ -25,6 +25,11 @@ var tartar_run: float = 0.0
 var tartar_total: float = 0.0
 var patients_total: int = 0
 var days_total: int = 0
+## 병원 임대 계약: 몇 번째 계약, 이번 계약 첫날, 이번 계약 동안 번 코인, 이번 계약 만료일에 낼 임대료
+var lease_no: int = 1
+var lease_day0: int = 1
+var term_earned: float = 0.0
+var rent_due: int = 0
 ## 설정 (user://settings.json, 저장과 따로)
 const SETTINGS_PATH := "user://settings.json"
 var settings := {"volume": 0.8, "fullscreen": false}
@@ -293,6 +298,7 @@ func helper_focus() -> float:
 
 func settle_day(earned: int) -> void:
 	days_total += 1
+	term_earned += earned
 	coins += earned
 	run_total += earned
 	lifetime_total += earned
@@ -453,13 +459,54 @@ func buy_perm(id: String) -> bool:
 	return true
 
 
+## 스스로 이사(새로 병원 열기)는 황금 이빨을 하나라도 받을 수 있으면 언제든
 func can_prestige() -> bool:
-	return run_total >= float(balance.get("prestige", {}).get("min_total", 1e6))
+	return prestige_reward() >= 1
 
 
-## 받을 황금 이빨 = √(이번 병원 누적 수익 / 나눔수)
+## 받을 황금 이빨 = √(이번 병원 누적 수익 / 나눔수), 적어도 (해금 단계 - 1)개
 func prestige_reward() -> int:
-	return int(floor(sqrt(run_total / float(balance.get("prestige", {}).get("divisor", 20000)))))
+	var by_money := int(floor(sqrt(run_total / float(balance.get("prestige", {}).get("divisor", 20000)))))
+	return maxi(by_money, tier() - 1)
+
+
+# --- 임대 계약: 정해진 날마다 임대료를 내고 연장하거나, 못 내면 이사 ------------------------
+
+func lease_days() -> int:
+	return int(balance.get("lease", {}).get("days", 7))
+
+
+## 오늘을 포함해 계약이 며칠 남았는지 (만료일 = 1)
+func lease_days_left() -> int:
+	return lease_day0 + lease_days() - day
+
+
+func is_lease_end() -> bool:
+	return lease_days_left() <= 1
+
+
+func can_pay_rent() -> bool:
+	return coins >= rent_due
+
+
+## 다음 계약 임대료 = 이번 계약 동안 번 코인 × 계약 차례별 비율 (첫 계약은 개원 기념 무료)
+func next_rent() -> int:
+	var rates: Array = balance.get("lease", {}).get("rates", [0])
+	var r := float(rates[mini(lease_no, rates.size() - 1)])
+	return int(ceil(term_earned * r))
+
+
+## 임대료를 내고 계약 연장 (만료일 정산 뒤에 부름)
+func renew_lease() -> bool:
+	if not can_pay_rent():
+		return false
+	coins -= rent_due
+	rent_due = next_rent()
+	lease_no += 1
+	lease_day0 = day + 1
+	term_earned = 0.0
+	save_game()
+	return true
 
 
 func island_name(n: int = -1) -> String:
@@ -488,7 +535,15 @@ func reset_run() -> void:
 	# 손에 익은 도구: 긁는 힘이 두 번째 도구 레벨에서 시작
 	levels["power"] = int(balance.get("tool_power_levels", [0, 0])[1]) * mini(perm_level("handy"), 1)
 	levels["helper"] = perm_level("loyal")
+	_reset_lease()
 	save_game()
+
+
+func _reset_lease() -> void:
+	lease_no = 1
+	lease_day0 = 1
+	term_earned = 0.0
+	rent_due = 0
 
 
 func start_next_day() -> void:
@@ -500,7 +555,8 @@ func save_game() -> void:
 	var data := {"coins": coins, "day": day, "levels": levels, "run_total": run_total, "lifetime_total": lifetime_total,
 			"golden": golden, "perm_levels": perm_levels, "prestige_count": prestige_count,
 			"seen_animals": seen_animals, "seen_stages": seen_stages, "tartar_run": tartar_run,
-			"tartar_total": tartar_total, "patients_total": patients_total, "days_total": days_total}
+			"tartar_total": tartar_total, "patients_total": patients_total, "days_total": days_total,
+			"lease_no": lease_no, "lease_day0": lease_day0, "term_earned": term_earned, "rent_due": rent_due}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -527,6 +583,10 @@ func load_game() -> void:
 	tartar_total = float(parsed.get("tartar_total", tartar_run))
 	patients_total = int(parsed.get("patients_total", 0))
 	days_total = int(parsed.get("days_total", maxi(0, day - 1)))
+	lease_no = int(parsed.get("lease_no", 1))
+	lease_day0 = int(parsed.get("lease_day0", 1))
+	term_earned = float(parsed.get("term_earned", 0.0))
+	rent_due = int(parsed.get("rent_due", 0))
 	seen_stages = []
 	for st in parsed.get("seen_stages", []):
 		seen_stages.append(int(st))
@@ -547,6 +607,7 @@ func reset_save() -> void:
 	tartar_total = 0.0
 	patients_total = 0
 	days_total = 0
+	_reset_lease()
 	# 갤러리(만난 동물·치석)는 새 게임을 해도 남김
 	for id in levels:
 		levels[id] = 0

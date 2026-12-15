@@ -300,6 +300,33 @@ func _run() -> void:
 	gs.levels["power"] = 0
 	main._last_tool = 0
 	gs.tartar_run = 0.0
+	# 임대 계약: 첫 계약 무료 → 만료일 정산 뒤 연장 카드 → 임대료 내고 연장 / 못 내면 이사
+	gs.reset_run()
+	_check(gs.lease_no == 1 and gs.rent_due == 0 and gs.lease_days_left() == gs.lease_days(), "lease start")
+	gs.day = gs.lease_days()
+	_check(gs.is_lease_end(), "lease end day")
+	main.settling = false
+	main._on_day_finished()
+	_check(main.card_visible() and main._card_button.text.contains("임대"), "result → lease button")
+	main.press_card()
+	_check(main.card_visible() and gs.can_pay_rent(), "lease card (free first)")
+	gs.term_earned = 1000.0
+	main.press_card()
+	_check(gs.lease_no == 2 and gs.rent_due == 100 and gs.lease_day0 == gs.lease_days() + 1 and main._map.visible, "renew → rent %d" % gs.rent_due)
+	gs.day = gs.lease_day0 + gs.lease_days() - 1
+	gs.coins = 10
+	var pc: int = gs.prestige_count
+	main.settling = false
+	main._on_day_finished()
+	main.press_card()
+	_check(main.card_visible() and not gs.can_pay_rent() and main._card_button.text.contains("이사"), "cannot pay → move only")
+	main.press_card()
+	_check(gs.prestige_count == pc + 1 and gs.lease_no == 1 and gs.day == 1, "evicted → new town")
+	main._show_office()
+	main.restart_from_scratch()
+	await process_frame
+	main.press_card()
+	await process_frame
 	# Esc 일시 정지
 	main.toggle_pause()
 	_check(paused and main._pause.visible, "pause open")

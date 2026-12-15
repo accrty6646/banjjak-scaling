@@ -40,6 +40,8 @@ def ev(s):
     if s not in seen: seen.add(s); events.append((round(t / 60, 1), day, s))
 LIMIT = float(sys.argv[2]) if len(sys.argv) > 2 else 120
 lasttool = 0
+LEASE = b.get('lease')
+lease_no, lease_d0, term_earned, rent = 1, 1, 0, 0
 while t < 60 * LIMIT:
     day += 1
     L = b['day_length_sec'] + lv['hours'] * U['hours']['effect']
@@ -62,12 +64,22 @@ while t < 60 * LIMIT:
         earned += L * r / work * (work * b['coin_per_work'] + a['teeth'] * 4 + 5) * pmult(a, st)
         tartar += L * r
     if day == 1: ev('day1 earned %d' % earned)
+    if os.environ.get('LOG_DAYS'): print('D%d t=%.1f earned=%d run=%d tier=%d' % (day, (t + L + OVER) / 60, earned, run + int(earned), tier()))
     t += L + OVER
     coins += int(earned); run += int(earned)
+    if LEASE:
+        term_earned += int(earned)
+        if day == lease_d0 + LEASE['days'] - 1:
+            if coins < rent:
+                print('EVICTED day %d t=%.1f lease %d rent %d coins %d golden %d tier %d' % (day, t / 60, lease_no, rent, coins, int(math.sqrt(run / b['prestige']['divisor'])), tier()))
+                break
+            coins -= rent; lease_no += 1; lease_d0 = day + 1
+            R = LEASE['rates']; rent = math.ceil(term_earned * R[min(lease_no - 1, len(R) - 1)]); term_earned = 0
+            ev('lease %d rent %d' % (lease_no, rent))
     ev('tier%d' % tier()); ev('T%d pw%d' % (tier(), lv['power'])); ev('run %d @%.0f' % (run, t/60)) if day % 2 == 0 else None
-    if run >= b['prestige']['min_total']: ev('PRESTIGE ready (golden %d)' % int(math.sqrt(run / b['prestige']['divisor'])))
+    if run >= 7e8: ev('PRESTIGE ready (golden %d)' % int(math.sqrt(run / b['prestige']['divisor'])))
     while True:
-        opts = [i for i in U if not locked(i) and not maxed(i) and cost(i) <= coins]
+        opts = [i for i in U if not locked(i) and not maxed(i) and cost(i) <= coins - (rent if LEASE else 0)]
         if not opts: break
         pr = [i for i in ('hospital', 'unit') if i in opts]
         pick = pr[0] if pr else min(opts, key=cost)

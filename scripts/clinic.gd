@@ -346,7 +346,7 @@ func _on_day_finished() -> void:
 	for line in game.unlocked_today:
 		_new_unlocks.append("해금: " + line)
 	if GameState.can_prestige() and not could_prestige:
-		_new_unlocks.append("새로 병원 열기가 가능해졌어요!")
+		_new_unlocks.append("이제 다른 마을로 이사할 수 있어요 (황금 이빨 +%d)" % GameState.prestige_reward())
 	Sfx.play("done")
 	_show_result()
 
@@ -478,13 +478,11 @@ func _refresh_header() -> void:
 	for line in _new_unlocks:
 		_box.add_child(_label("★ " + line, 9, COL_YELLOW))
 	_box.add_child(_record_row(9))
+	_box.add_child(_label(lease_text(true), 9, COL_YELLOW if GameState.lease_days_left() <= 3 else COL_TEXT))
 	var nxt := GameState.next_unlock()
 	var goal := ""
 	if not nxt.is_empty():
 		goal = "다음 해금: %s (캔 치석 %s / %s)" % [ClinicScaling.tier_text(int(nxt.tier)), GameState.format_number(GameState.tartar_run), GameState.format_number(nxt.need)]
-	elif not GameState.can_prestige():
-		goal = "새로 병원 열기까지: 누적 %s / %s" % [GameState.format_number(GameState.run_total),
-				GameState.format_number(float(GameState.balance.get("prestige", {}).get("min_total", 0)))]
 	if goal != "":
 		_box.add_child(_label(goal, 8, COL_SUB))
 	_panel.reset_size()
@@ -492,7 +490,7 @@ func _refresh_header() -> void:
 		_footer.remove_child(c)
 		c.queue_free()
 	if GameState.can_prestige():
-		var pr := _button("새로 병원 열기 (황금 이빨 +%d)" % GameState.prestige_reward(), 10)
+		var pr := _button("다른 마을로 이사 (황금 이빨 +%d)" % GameState.prestige_reward(), 10)
 		pr.icon = _gold_tex
 		var st := (pr.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
 		st.bg_color = COL_YELLOW
@@ -510,7 +508,7 @@ func _refresh_header() -> void:
 
 # --- 새로 병원 열기 (환생): 이사 안내 → 원장실(영구 업그레이드) → 새 병원 1일차 ----------
 
-func open_new_clinic() -> void:
+func open_new_clinic(evicted := false) -> void:
 	if not settling:
 		# 치트로 진료 중에 부른 경우: 하루를 끝낸 것으로 하고 진행
 		settling = true
@@ -523,7 +521,10 @@ func open_new_clinic() -> void:
 	_footer.visible = false
 	Sfx.play("done")
 	_clear()
-	_box.add_child(_label("%s의 동물들 이빨이 너무 깨끗해져서 더 할 일이 없어요!" % old_name, 13, COL_YELLOW))
+	if evicted:
+		_box.add_child(_label("%s 병원의 임대료를 낼 수 없어서 병원을 비워야 해요..." % old_name, 13, COL_YELLOW))
+	else:
+		_box.add_child(_label("%s의 병원 임대 계약을 정리하고 새 마을로 떠나요!" % old_name, 13, COL_YELLOW))
 	_box.add_child(_label("원장님이 이삿짐 트럭에 짐을 싣고, 동물보건사들이 울면서 따라 탑니다... (임시 연출)", 10, COL_SUB))
 	_box.add_child(_label("새 동네: %s" % GameState.island_name(), 14, COL_MINT))
 	_box.add_child(_label("황금 이빨 +%d  (보유 %d)" % [got, GameState.golden], 13, COL_YELLOW))
@@ -675,7 +676,7 @@ func _record_row(size: int) -> HBoxContainer:
 	row.add_child(ic)
 	var gold := "황금 이빨 %d" % GameState.golden
 	if GameState.can_prestige():
-		gold += " (병원을 새로 열면 +%d)" % GameState.prestige_reward()
+		gold += " (이사하면 +%d)" % GameState.prestige_reward()
 	row.add_child(_label(gold, size, COL_YELLOW))
 	return row
 
@@ -693,9 +694,8 @@ func _goal_bar() -> Control:
 		ratio = clampf((GameState.tartar_run - prev) / maxf(1.0, float(nxt.need) - prev), 0.0, 1.0)
 		text += "   (캔 치석 %s / %s)" % [GameState.format_number(GameState.tartar_run), GameState.format_number(nxt.need)]
 	else:
-		var need := float(GameState.balance.get("prestige", {}).get("min_total", 0))
-		ratio = clampf(GameState.run_total / maxf(1.0, need), 0.0, 1.0)
-		text = "모두 해금! 새로 병원 열기까지: 누적 수익 %s / %s" % [GameState.format_number(GameState.run_total), GameState.format_number(need)]
+		ratio = 1.0
+		text = "모두 해금! 지금 이사하면 황금 이빨 +%d" % GameState.prestige_reward()
 	v.add_child(_label(text, 9, COL_TEXT))
 	var bar := Control.new()
 	bar.custom_minimum_size = Vector2(0, 6)
@@ -730,6 +730,11 @@ func _show_intro() -> void:
 		_card_box.add_child(_label("긁는 힘 Lv.%d → Lv.%d에 새 도구: %s" % [GameState.level("power"), nxt_tool,
 				tr("TOOL_%d" % GameState.tool_tier_at(nxt_tool))], 9, COL_SUB))
 	_card_box.add_child(_goal_bar())
+	var lt := _label(lease_text(), 10, COL_YELLOW if GameState.lease_days_left() <= 2 else COL_TEXT)
+	_card_box.add_child(lt)
+	if GameState.is_lease_end():
+		var need := GameState.rent_due - GameState.coins
+		_card_box.add_child(_label("오늘 진료가 끝나면 임대료를 내야 해요." + (" 앞으로 %s 코인을 더 벌어야 해요." % GameState.format_number(need) if need > 0 else " 지금 코인으로 낼 수 있어요."), 9, COL_YELLOW))
 	_card_box.add_child(HSeparator.new())
 	_card_box.add_child(_record_row(8))
 	_card_open("진료 시작  (Space)", _begin_day)
@@ -800,6 +805,61 @@ func _show_result() -> void:
 		_card_box.add_child(_label("★ " + line, 9, COL_YELLOW))
 	_card_box.add_child(HSeparator.new())
 	_card_box.add_child(_record_row(8))
-	_card_open("업그레이드하러 가기  (Space)", func():
-		Sfx.play("menu_select")
-		_show_settlement())
+	if GameState.is_lease_end():
+		_card_open("임대 계약 만료 확인  (Space)", func():
+			Sfx.play("menu_select")
+			_show_lease())
+	else:
+		_card_open("업그레이드하러 가기  (Space)", func():
+			Sfx.play("menu_select")
+			_show_settlement())
+
+
+# --- 임대 계약: 만료일 정산 뒤 연장하거나 이사 -------------------------------------------
+
+## "임대 계약 3번째 · 만료까지 2일 · 만료일 임대료 1,200"
+## after_day: 오늘 진료가 끝난 뒤(정산 화면)라 내일부터 센 남은 날로 보여 줌
+func lease_text(after_day := false) -> String:
+	var left := GameState.lease_days_left()
+	var when := "오늘 만료" if left <= 1 else "만료까지 %d일 (오늘 포함)" % left
+	if after_day:
+		when = "남은 진료 %d일" % (left - 1) if left > 1 else "오늘 만료"
+	var rent := "첫 계약은 개원 기념 무료" if GameState.rent_due <= 0 else "만료일 임대료 %s 코인" % GameState.format_number(GameState.rent_due)
+	return "임대 계약 %d번째 · %s · %s" % [GameState.lease_no, when, rent]
+
+
+func _show_lease() -> void:
+	_card_clear()
+	var pay := GameState.can_pay_rent()
+	_card_box.add_child(_label("임대 계약 만료!  (%d번째 계약)" % GameState.lease_no, 15, COL_YELLOW))
+	_card_box.add_child(_label("%s · %s" % [GameState.island_name(), GameState.hospital_info().get("name", "")], 9, COL_SUB))
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 4)
+	stats.add_child(_stat("낼 임대료", GameState.format_number(GameState.rent_due), COL_YELLOW))
+	stats.add_child(_stat("보유 코인", GameState.format_number(GameState.coins), COL_MINT if pay else Color("ff8a8a")))
+	stats.add_child(_stat("이사하면", "+%d" % GameState.prestige_reward(), COL_YELLOW, _gold_tex))
+	_card_box.add_child(stats)
+	if pay:
+		var nr := GameState.next_rent()
+		_card_box.add_child(_label("임대료를 내면 %d일 더 진료해요. 다음 임대료는 %s 코인이에요 (이번 계약 동안 번 코인 %s 기준)." % [
+				GameState.lease_days(), GameState.format_number(nr), GameState.format_number(GameState.term_earned)], 9, COL_TEXT))
+		_card_box.add_child(_label("임대료는 계약을 거듭할수록 올라요. 버틸 만큼 버티다가 다른 마을로 옮겨도 돼요.", 8, COL_SUB))
+	else:
+		_card_box.add_child(_label("임대료가 %s 코인 모자라요. 병원을 비우고 다른 마을로 이사해야 해요." % GameState.format_number(GameState.rent_due - GameState.coins), 10, Color("ff8a8a")))
+		_card_box.add_child(_label("그래도 이번 마을에서 쌓은 만큼 황금 이빨을 받아요. 원장실 영구 업그레이드에 쓸 수 있어요.", 8, COL_SUB))
+	_card_box.add_child(HSeparator.new())
+	if pay:
+		var mv := _button("다른 마을로 이사 (황금 이빨 +%d)" % GameState.prestige_reward(), 10)
+		mv.pressed.connect(func(): open_new_clinic())
+		_card_box.add_child(mv)
+		_card_open("임대료 내고 %d일 연장  (Space)" % GameState.lease_days(), _renew_lease)
+	else:
+		_card_open("이사하기  (Space)", func(): open_new_clinic(true))
+
+
+func _renew_lease() -> void:
+	if not GameState.renew_lease():
+		return
+	Sfx.play("menu_select")
+	_show_settlement()
+	_toast("임대 계약 연장! 다음 임대료 %s 코인 (%d일 뒤)" % [GameState.format_number(GameState.rent_due), GameState.lease_days()])
