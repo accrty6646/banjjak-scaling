@@ -22,11 +22,10 @@ const GROUP_NAMES := {"tool": "손 도구", "staff": "동물보건사", "clinic"
 ## 갈래가 뻗는 방향 (화면 좌표: 위가 -y)
 const GROUP_DIRS := {"tool": Vector2(-1.0, -0.75), "staff": Vector2(1.0, -0.75), "money": Vector2(1.0, 0.55),
 		"tartar": Vector2(-1.0, 0.55), "clinic": Vector2(0.0, 1.0)}
-const STEP := 92.0                 # 부모에서 자식까지 거리
-const CARD := Vector2(92, 34)
+const STEP := 66.0                 # 부모에서 자식까지 거리 (노드는 아이콘만이라 촘촘하게)
 const ZOOM_MIN := 0.4
 const ZOOM_MAX := 2.2
-const ZOOM_ICON := 0.55            # 이보다 작게 축소하면 카드 대신 아이콘만
+const DETAIL_AREA := Rect2(4, 68, 596, 270)   # 설명 창이 들어갈 자리 (위 요약 창, 오른쪽 확대 버튼 피함)
 
 var zoom := 0.85
 var pan := Vector2.ZERO            # 화면 가운데 기준 이동량
@@ -42,6 +41,7 @@ var _detail_box: VBoxContainer
 var _dragging := false
 var _drag_moved := 0.0
 var _hub: PanelContainer
+var _card_click_frame := -1        # 카드를 누른 프레임: 같은 클릭으로 빈 곳 닫기가 되지 않게
 
 
 func _ready() -> void:
@@ -151,8 +151,9 @@ func _make_card(id: String) -> PanelContainer:
 	if id == selected:
 		border = COL_TEXT
 	var card := PanelContainer.new()
-	var compact := zoom < ZOOM_ICON
-	card.custom_minimum_size = Vector2(26, 26) if compact else CARD
+	card.custom_minimum_size = Vector2(26, 26)          # 노드는 아이콘만, 누르면 설명 창
+	if buyable and id != selected:
+		border = COL_YELLOW                              # 살 수 있으면 노란 테두리
 	card.add_theme_stylebox_override("panel", _style(COL_NAVY if not locked else Color(COL_NAVY, 0.6), border, 2 if id == selected else 1))
 	card.mouse_filter = Control.MOUSE_FILTER_PASS        # 카드 위에서 끌어도 판이 움직이게 (뗄 때 거의 안 움직였으면 선택)
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -169,44 +170,13 @@ func _make_card(id: String) -> PanelContainer:
 		icon.modulate = Color.WHITE if not locked else Color(1, 1, 1, 0.3)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(icon)
-		if compact:
-			_add_click(card, id)
-			return card
 	else:
-		if compact:
-			# 아이콘 그림이 아직 없는 항목: 이름 앞 두 글자
-			var short := _label(tr(u.name_key).substr(0, 2), 8, border)
-			short.custom_minimum_size = Vector2(20, 20)
-			short.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			short.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-			row.add_child(short)
-			_add_click(card, id)
-			return card
-		var bar := ColorRect.new()
-		bar.color = border
-		bar.custom_minimum_size = Vector2(3, 20)
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(bar)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", -4)
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var name_l := _label(tr(u.name_key), 8, COL_TEXT if not locked else Color(COL_SUB, 0.5))
-	name_l.clip_text = true
-	name_l.custom_minimum_size = Vector2(62, 0)
-	col.add_child(name_l)
-	var status := "Lv.%d" % GameState.level(id)
-	var status_col := COL_SUB
-	if locked:
-		status = "잠김"
-		status_col = Color(COL_SUB, 0.5)
-	elif GameState.is_maxed(id):
-		status += " 최대"
-	else:
-		status += " · %s" % GameState.format_number(GameState.cost(id))
-		if buyable:
-			status_col = COL_YELLOW
-	col.add_child(_label(status, 7, status_col))
-	row.add_child(col)
+		# 아이콘 그림이 아직 없는 항목: 이름 앞 두 글자
+		var short := _label(tr(u.name_key).substr(0, 2), 8, border)
+		short.custom_minimum_size = Vector2(20, 20)
+		short.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		short.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(short)
 	_add_click(card, id)
 	return card
 
@@ -214,6 +184,7 @@ func _make_card(id: String) -> PanelContainer:
 func _add_click(card: Control, id: String) -> void:
 	card.gui_input.connect(func(e: InputEvent):
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed and _drag_moved < 4.0:
+			_card_click_frame = Engine.get_process_frames()
 			select(id))
 
 
@@ -237,22 +208,19 @@ func _draw_links() -> void:
 
 func _apply_view() -> void:
 	_world.position = ((size if size != Vector2.ZERO else Vector2(640, 360)) / 2.0 + pan).round()
+	_place_detail()
 
 
 func zoom_at(factor: float, screen_pos: Vector2) -> void:
 	var before := (screen_pos - _world.position) / zoom
-	var was_compact := zoom < ZOOM_ICON
 	zoom = clampf(zoom * factor, ZOOM_MIN, ZOOM_MAX)
 	pan = screen_pos - before * zoom - size / 2.0
 	_apply_view()
-	if was_compact != (zoom < ZOOM_ICON):
-		_build_cards()                     # 카드 ↔ 아이콘 바꿈
-	else:
-		_place_cards()
+	_place_cards()
 
 
 func reset_view() -> void:
-	zoom = 0.85
+	zoom = 1.0
 	pan = Vector2(0, 30)                   # 위쪽 요약 창 아래로
 	_apply_view()
 	_build_cards()
@@ -269,6 +237,9 @@ func _gui_input(event: InputEvent) -> void:
 			_dragging = mb.pressed
 			if mb.pressed:
 				_drag_moved = 0.0
+			elif mb.button_index == MOUSE_BUTTON_LEFT and _drag_moved < 4.0 and selected != "" \
+					and _card_click_frame != Engine.get_process_frames():
+				close_detail()                 # 빈 곳을 누르면 설명 창 닫기
 	elif event is InputEventMouseMotion and _dragging:
 		var mm := event as InputEventMouseMotion
 		pan += mm.relative
@@ -298,13 +269,36 @@ func _build_zoom_buttons() -> void:
 func _build_detail() -> void:
 	_detail = PanelContainer.new()
 	_detail.add_theme_stylebox_override("panel", _style(COL_PANEL, COL_SUB, 1))
-	_detail.position = Vector2(8, 250)
-	_detail.custom_minimum_size = Vector2(250, 0)
+	_detail.custom_minimum_size = Vector2(150, 0)
+	_detail.mouse_filter = Control.MOUSE_FILTER_STOP
 	_detail_box = VBoxContainer.new()
 	_detail_box.add_theme_constant_override("separation", 1)
 	_detail.add_child(_detail_box)
 	add_child(_detail)
+	# 조작 안내: 왼쪽 아래 구석에 작고 흐리게
+	var hint := _label("아이콘을 누르면 설명 · 끌어서 이동 · 휠로 확대", 7, Color(COL_SUB, 0.55))
+	hint.position = Vector2(6, 346)
+	add_child(hint)
 	_refresh_detail()
+
+
+func close_detail() -> void:
+	selected = ""
+	refresh()
+
+
+## 설명 창: 고른 아이콘 바로 옆 (오른쪽이 모자라면 왼쪽), 화면 안으로
+func _place_detail() -> void:
+	if _detail == null or not _detail.visible or not _pos.has(selected):
+		return
+	_detail.reset_size()
+	var node: Vector2 = _world.position + Vector2(_pos[selected]) * zoom
+	var p := node + Vector2(18, -_detail.size.y / 2.0)
+	if p.x + _detail.size.x > DETAIL_AREA.end.x:
+		p.x = node.x - 18 - _detail.size.x
+	p.x = clampf(p.x, DETAIL_AREA.position.x, DETAIL_AREA.end.x - _detail.size.x)
+	p.y = clampf(p.y, DETAIL_AREA.position.y, DETAIL_AREA.end.y - _detail.size.y)
+	_detail.position = p.round()
 
 
 func select(id: String) -> void:
@@ -324,15 +318,24 @@ func _refresh_detail() -> void:
 		_detail_box.remove_child(c)
 		c.queue_free()
 	_detail.size = Vector2.ZERO
+	_detail.visible = selected != ""
 	if selected == "":
-		_detail_box.add_child(_label("항목을 눌러 자세히 보고 구매하세요", 9, COL_SUB))
-		_detail_box.add_child(_label("빈 곳을 끌면 이동 · 휠로 확대 축소", 8, Color(COL_SUB, 0.7)))
-		_detail.reset_size()
 		return
 	var u := GameState.get_upgrade(selected)
 	var g := String(u.get("group", "tool"))
-	_detail_box.add_child(_label("%s  Lv.%d" % [tr(u.name_key), GameState.level(selected)], 11, GROUP_COLORS[g]))
-	_detail_box.add_child(_label(desc_text(selected), 9, COL_TEXT))
+	var head := HBoxContainer.new()
+	var title := _label("%s  Lv.%d" % [tr(u.name_key), GameState.level(selected)], 10, GROUP_COLORS[g])
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var x := _button("×", 9)
+	x.custom_minimum_size = Vector2(14, 12)
+	x.pressed.connect(close_detail)
+	head.add_child(x)
+	_detail_box.add_child(head)
+	var desc := _label(desc_text(selected), 8, COL_TEXT)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.custom_minimum_size = Vector2(170, 0)
+	_detail_box.add_child(desc)
 	if GameState.is_locked(selected):
 		var req: Dictionary = u.requires
 		_detail_box.add_child(_label("열림 조건: %s Lv.%d" % [tr(GameState.get_upgrade(String(req.id)).name_key), int(req.level)], 9, COL_YELLOW))
@@ -352,6 +355,7 @@ func _refresh_detail() -> void:
 				refresh())
 		_detail_box.add_child(b)
 	_detail.reset_size()
+	_place_detail()
 
 
 static func desc_text(id: String) -> String:
