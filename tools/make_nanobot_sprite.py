@@ -1,4 +1,5 @@
-"""나노봇 분사기 도트 그림 (손으로 찍은 96x12) + 게임 각도로 미리 돌린 그림.
+"""(이전 임시본) Claude가 손으로 찍은 나노봇 분사기 도트. 지금 게임 그림은 tools/cut_nanobot.py (사용자 그림) 가 만듦.
+결과는 art_source/nanobot_handmade*.png 에만 저장 (게임 그림은 건드리지 않음).
 실행: python3 -P tools/make_nanobot_sprite.py
 - assets/scaling/tool_nanobot.png      : 똑바로 놓인 그림 (해금 창, 동물보건사 도구에 씀)
 - assets/scaling/tool_nanobot_rot.png  : 게임 각도(-0.55 rad)로 RotSprite 방식으로 돌린 그림 (도트가 덜 깨짐)
@@ -121,52 +122,13 @@ put(84, 4, C["h"])
 for x in range(87, 96):
     put(x, 5, C["cb"]); put(x, 6, (20, 20, 28))
 
-img.save("assets/scaling/tool_nanobot.png")
+img.save("art_source/nanobot_handmade.png")
 
 
-# ---- RotSprite: Scale2x 세 번(8배) -> 돌리기 -> 8칸마다 하나 고르기 ----
-def scale2x(im):
-    w, h = im.size
-    s = im.load()
-    out = Image.new("RGBA", (w * 2, h * 2))
-    o = out.load()
-    for y in range(h):
-        for x in range(w):
-            P = s[x, y]
-            A = s[x, y - 1] if y > 0 else P
-            B = s[x + 1, y] if x < w - 1 else P
-            Cc = s[x - 1, y] if x > 0 else P
-            D = s[x, y + 1] if y < h - 1 else P
-            e0 = Cc if (Cc == A and Cc != D and A != B) else P
-            e1 = A if (A == B and A != Cc and B != D) else P
-            e2 = Cc if (D == Cc and D != B and Cc != A) else P
-            e3 = B if (B == D and B != A and D != Cc) else P
-            o[2 * x, 2 * y], o[2 * x + 1, 2 * y], o[2 * x, 2 * y + 1], o[2 * x + 1, 2 * y + 1] = e0, e1, e2, e3
-    return out
+import sys
+sys.path.insert(0, "tools")
+from rotsprite import rotsprite  # noqa: E402
 
-
-PAD = 2
-base = Image.new("RGBA", (W + PAD * 2, H + PAD * 2))
-base.paste(img, (PAD, PAD))
-big = scale2x(scale2x(scale2x(base)))
-deg = math.degrees(-ANGLE)                # PIL 은 반시계(+) = 고도 회전 -ANGLE
-rot = big.rotate(deg, resample=Image.NEAREST, expand=True)
-k = 8
-out = Image.new("RGBA", (rot.width // k, rot.height // k))
-ro, oo = rot.load(), out.load()
-for y in range(out.height):
-    for x in range(out.width):
-        oo[x, y] = ro[x * k + k // 2, y * k + k // 2]
-# 끝 위치 계산: 원래 그림 좌표 -> 돌린 그림 좌표
-bw, bh = big.size
-cx, cy = bw / 2, bh / 2
-tx, ty = (TIP[0] + PAD + 0.5) * k, (TIP[1] + PAD + 0.5) * k
-a = math.radians(deg)
-dx, dy = tx - cx, ty - cy
-rx = dx * math.cos(a) + dy * math.sin(a) + rot.width / 2
-ry = -dx * math.sin(a) + dy * math.cos(a) + rot.height / 2
-bbox = out.getbbox()
-out = out.crop(bbox)
-tipx, tipy = rx / k - bbox[0], ry / k - bbox[1]
-out.save("assets/scaling/tool_nanobot_rot.png")
-print("rot size", out.size, "NANO_ROT_TIP", round(tipx, 1), round(tipy, 1))
+out, tip = rotsprite(img, TIP, ANGLE)
+out.save("art_source/nanobot_handmade_rot.png")
+print("rot size", out.size, "NANO_ROT_TIP", round(tip[0], 1), round(tip[1], 1))

@@ -33,7 +33,7 @@ const WALK_FRAMES := 8
 ##   laser      5 레이저: 떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
 ##   nanobot    6 나노봇 분사기: 치석에서 조금 떨어진 곳에서 작은 로봇이 하나씩 스르륵 날아가 치석을 깨고 돌아옴, 윙윙 작동음, 사각사각 깨지는 소리, 물 없음
 const TOOLS := ["manual", "sonic", "ultrasonic", "fossil", "laser", "nanobot"]
-const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9), "nanobot": Vector2(0, 6)}
+const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9), "nanobot": Vector2(0, 4)}
 const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0, "nanobot": 1.0}
 ## 작동음: 소닉은 본편 진동음을 낮게, 초음파와 레이저는 귀가 편한 낮은 소리 (tools/make_tool_sounds.py)
 const TOOL_LOOPS := {"ultrasonic": "res://assets/audio/tool_ultra_loop.wav", "laser": "res://assets/audio/tool_laser_loop.wav",
@@ -1071,9 +1071,9 @@ const MANUAL_STROKES := 3.0
 const LASER_GAP := 20.0
 const NANO_GAP := 18.0
 const NANO_MAX := 9                     # 한 번에 날아다니는 나노봇 수
-const NANO_TIP := Vector2(0, 6)         # 똑바른 그림의 끝
-const NANO_ROT_TIP := Vector2(0.6, 50.3) # 미리 돌린 그림의 끝 (tools/make_nanobot_sprite.py 출력)
-const NANO_LEDS := [[Vector2(61, 4), Color("ff4fa3")], [Vector2(64, 4), Color("4ef2e0")], [Vector2(67, 4), Color("ffe14d")]]
+const NANO_TIP := Vector2(0, 4)         # 똑바른 그림의 끝
+const NANO_ROT_TIP := Vector2(0.6, 50.5) # 미리 돌린 그림의 끝 (tools/cut_nanobot.py 출력)
+const NANO_LEDS := [[Vector2(59.5, 4.5), Color("ff4fa3")], [Vector2(62.5, 4.5), Color("4ef2e0")], [Vector2(64.5, 4.5), Color("ffe14d")]]
 const NANO_COLS := [Color("4ef2e0"), Color("ff7ad9"), Color("ffe14d")]
 const LASER_DIR := Vector2(-5, 3)       # 레이저 팁이 꺾인 방향 (그림 좌표): 빔도 이 방향으로 나감
 
@@ -1178,7 +1178,7 @@ func _draw_nano_glow(pos: Vector2) -> void:
 			_canvas.draw_circle(lp, 2.0, Color(led[1] as Color, 0.45))
 	if on:
 		var gl := fposmod(_anim * 1.5, 1.0)          # 몸통을 훑고 지나가는 빛
-		var gp := pos + (Vector2(18 + gl * 50.0, 2) - NANO_TIP).rotated(SCALER_ANGLE)
+		var gp := pos + (Vector2(8 + gl * 50.0, 2) - NANO_TIP).rotated(SCALER_ANGLE)
 		_canvas.draw_circle(gp, 1.5, Color(1, 1, 1, 0.55 * sin(gl * PI)))
 
 
