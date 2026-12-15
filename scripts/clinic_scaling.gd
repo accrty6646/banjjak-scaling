@@ -29,12 +29,12 @@ const WALK_FRAMES := 8
 ##   manual     1 수동: 전원도 물도 없음. 앞뒤로 긁는 손동작, 긁는 소리
 ##   sonic      2 소닉(압축 공기식): 느리고 둥글게(타원) 떨림, 낮게 웅웅거리는 소리, 물 조금, 뒤쪽에서 공기 새는 김
 ##   ultrasonic 3 초음파(전기식): 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링, 물 많이
-##   laser      4 레이저: 떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
-##   steam      5 온열 스팀: 뜨거운 김으로 빙하기 얼음 치석을 녹임. 끝에서 김이 뿜어 나옴, 물 대신 김 (그림은 임시)
-##   fossil     6 화석 발굴기(치과용 미니 착암기): 앞뒤로 쿵쿵 찍음, 돌가루, 낮게 덜덜거리는 소리, 물 없음
-const TOOLS := ["manual", "sonic", "ultrasonic", "laser", "steam", "fossil"]
-const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9), "steam": Vector2(0, 9)}
-const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0, "steam": 0.42}
+##   fossil     4 화석 발굴기(치과용 미니 착암기): 앞뒤로 쿵쿵 찍음, 돌가루, 낮게 덜덜거리는 소리, 물 없음
+##   laser      5 레이저: 떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
+##   nanobot    6 나노봇 분사기: 치석에서 조금 떨어진 곳에서 작은 로봇 떼를 뿌려 치석을 갉아 먹음, 물 없음 (그림은 임시)
+const TOOLS := ["manual", "sonic", "ultrasonic", "fossil", "laser", "nanobot"]
+const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9), "nanobot": Vector2(0, 9)}
+const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0, "nanobot": 1.7}
 ## 작동음: 소닉은 본편 진동음을 낮게, 초음파와 레이저는 귀가 편한 낮은 소리 (tools/make_tool_sounds.py)
 const TOOL_LOOPS := {"ultrasonic": "res://assets/audio/tool_ultra_loop.wav", "laser": "res://assets/audio/tool_laser_loop.wav"}
 const TOOL_WATER := {"sonic": 0.5, "ultrasonic": 1.4}
@@ -111,7 +111,7 @@ func _ready() -> void:
 		_try_load("tool_" + t, "res://assets/scaling/tool_%s.png" % t)
 	_buzz_streams["sonic"] = _buzz.stream
 	_buzz_streams["fossil"] = _buzz.stream     # 본편 진동음을 아주 낮게 = 덜덜덜
-	_buzz_streams["steam"] = _buzz.stream      # 낮게 쉬익거리는 소리 (임시)
+	_buzz_streams["nanobot"] = _buzz.stream    # 높고 가늘게 윙윙 (작은 로봇 떼, 임시)
 	for t in TOOL_LOOPS:
 		var wav := load(TOOL_LOOPS[t]) as AudioStreamWAV
 		if wav != null:
@@ -1025,14 +1025,13 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 				for i in 2:
 					_spawn_bit(_tip, randi_range(1, 2))
 				_hit_t = 0.07
-		"steam":
-			# 끝에서 뜨거운 김이 계속 뿜어 나옴, 치석에 닿으면 녹아 떨어지는 조각
-			if _puff_t <= 0.0:
-				_puffs.append({"pos": _tip + Vector2(randf_range(-3, 3), -2), "age": 0.0})
-				_puff_t = 0.06
+		"nanobot":
+			# 로봇 떼가 치석을 갉을 때마다 작은 조각과 반짝임
 			if _on_tartar and _hit_t <= 0.0:
-				_spawn_bit(_tip, randi_range(0, 1))
-				_hit_t = 0.15
+				_spawn_bit(_tip + Vector2(randf_range(-4, 4), randf_range(-3, 3)), randi_range(0, 1))
+				if randf() < 0.4:
+					_add_fx("sparkle", 4, _tip, 0.15, 0.35)
+				_hit_t = 0.1
 		"laser":
 			# 빔이 치석을 부술 때마다 '퐁' 하고 터짐
 			if _on_tartar and _hit_t <= 0.0:
@@ -1044,7 +1043,7 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 ## 물: 수동과 레이저는 물이 없음 (레이저는 대신 분홍 불티), 소닉은 물이 적음
 func _emit_water(delta: float, on_tooth: bool) -> void:
 	match current_tool():
-		"manual", "steam":
+		"manual", "nanobot":
 			pass
 		"fossil":
 			# 물 대신 돌가루 (회색 점이 흩날림)
@@ -1072,6 +1071,22 @@ func _emit_water(delta: float, on_tooth: bool) -> void:
 ##   레이저: 치석에서 조금 떨어진 곳에서 빔을 쏴 부숨 (빔이 닿는 곳 = 커서)
 const MANUAL_STROKES := 3.0
 const LASER_GAP := 20.0
+const NANO_GAP := 16.0
+const NANO_COUNT := 14
+
+
+## 나노봇 떼: 분사구에서 나와 커서 둘레를 빙빙 돌며 갉아 먹음 (흰 몸, 민트 눈 2픽셀)
+func _draw_nanobots(nozzle: Vector2, tip: Vector2) -> void:
+	for i in NANO_COUNT:
+		var ph := fposmod(_tool_anim * 1.6 + i / float(NANO_COUNT), 1.0)
+		var a := i * 2.399 + _tool_anim * (5.0 + (i % 3))
+		var orbit := Vector2(cos(a), sin(a) * 0.7) * (2.0 + (i % 4) * 1.2)
+		var p := nozzle.lerp(tip, minf(1.0, ph * 2.0)) + orbit * minf(1.0, ph * 2.0)
+		p = p.round()
+		_canvas.draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color("1f2233"))
+		_canvas.draw_rect(Rect2(p - Vector2(1, 1), Vector2(1, 1)), Color("f4f6fb"))
+		if i % 2 == 0:
+			_canvas.draw_rect(Rect2(p, Vector2(1, 1)), Color("a9dcc9"))
 
 
 func _manual_phase() -> float:
@@ -1107,10 +1122,6 @@ func _draw_scaler() -> void:
 			# 전기 진동: 앞뒤 직선으로 아주 빠르게 + 치석을 칠 때마다 손잡이 쪽으로 툭 튕겼다 돌아옴
 			if _vibrating:
 				pos += axis * ((0.8 if int(_tool_anim * 90.0) % 2 == 0 else -0.8) + _kick * 2.5)
-		"steam":
-			# 김이 뿜어질 때마다 아주 살짝 떨림
-			if _vibrating:
-				pos += axis * (0.4 * sin(_tool_anim * 25.0))
 		"fossil":
 			# 착암기: 앞뒤로 쿵쿵 (손잡이 쪽으로 튀었다 찍음)
 			if _vibrating:
@@ -1120,8 +1131,13 @@ func _draw_scaler() -> void:
 			pos += axis * LASER_GAP
 			if _vibrating:
 				pos += axis * (0.6 + 0.6 * sin(_tool_anim * 50.0))
+		"nanobot":
+			# 분사기는 치석에 대지 않음: 커서보다 손잡이 쪽으로 떨어져 있음
+			pos += axis * NANO_GAP
 	if tool == "laser" and _vibrating:
 		_draw_laser_beam(pos, _tip)
+	if tool == "nanobot" and _vibrating:
+		_draw_nanobots(pos, _tip)
 	for pf in _puffs:
 		var a := 1.0 - float(pf.age) / 0.5
 		_canvas.draw_circle((pf.pos as Vector2).round(), 1.5 + float(pf.age) * 4.0, Color(0.96, 0.97, 1.0, 0.45 * a))

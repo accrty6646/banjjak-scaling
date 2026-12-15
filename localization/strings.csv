@@ -20,9 +20,9 @@ UPG_TOOL_DESC,힘·범위·속도 크게 상승 · 다음: %s,Big power/range/sp
 TOOL_0,수동 핸드 스케일러,Hand scaler
 TOOL_1,소닉 스케일러,Sonic scaler
 TOOL_2,초음파 스케일러,Ultrasonic scaler
-TOOL_3,레이저 스케일러,Laser scaler
-TOOL_4,온열 스팀 스케일러,Steam scaler
-TOOL_5,화석 발굴기,Fossil drill
+TOOL_3,화석 발굴기,Fossil drill
+TOOL_4,레이저 스케일러,Laser scaler
+TOOL_5,나노봇 분사기,Nanobot sprayer
 UPG_TRAINING,보건사 속도,Vet tech speed
 UPG_TRAINING_DESC,긁는 속도와 이동 속도 +25%,Scrape and move speed +25%
 UPG_WAITING,대기실 정리,Tidy waiting room

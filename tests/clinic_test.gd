@@ -259,11 +259,11 @@ func _run() -> void:
 	_check(gs.auto_collect_delay() >= 0.0, "auto collect")
 	gs.levels["auto_collect"] = 0
 	gs.levels["power"] = 22
-	_check(g.current_tool() == "laser", "tier 3 = laser")
+	_check(g.current_tool() == "fossil", "tier 3 = fossil drill")
 	gs.levels["power"] = 32
-	_check(g.current_tool() == "steam", "tier 4 = steam")
+	_check(g.current_tool() == "laser", "tier 4 = laser")
 	gs.levels["power"] = 40
-	_check(g.current_tool() == "fossil", "tier 5 = fossil drill")
+	_check(g.current_tool() == "nanobot", "tier 5 = nanobot")
 	gs.levels["power"] = 0
 	# 해금 창: 캔 치석이 목표를 넘으면 게임이 멈추고 창이 뜸, 확인하면 다시 진행
 	gs.tartar_run = 0.0

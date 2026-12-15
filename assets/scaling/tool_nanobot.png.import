@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://y72ydutbndoe"
-path="res://.godot/imported/tool_steam.png-c74cac85c7fc3cc3d62641fc0a758431.ctex"
+uid="uid://dlxfjxcj47014"
+path="res://.godot/imported/tool_nanobot.png-a13a83a23afc8ab76c45b2f256f9651b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/scaling/tool_steam.png"
-dest_files=["res://.godot/imported/tool_steam.png-c74cac85c7fc3cc3d62641fc0a758431.ctex"]
+source_file="res://assets/scaling/tool_nanobot.png"
+dest_files=["res://.godot/imported/tool_nanobot.png-a13a83a23afc8ab76c45b2f256f9651b.ctex"]
 
 [params]
 
