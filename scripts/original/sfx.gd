@@ -23,6 +23,9 @@ const SOUNDS := {
 	"hit_laser_1": "res://assets/audio/hit_laser_1.wav",    # 레이저 타격 '퐁'
 	"hit_laser_2": "res://assets/audio/hit_laser_2.wav",
 	"hit_laser_3": "res://assets/audio/hit_laser_3.wav",
+	"hit_nano_1": "res://assets/audio/hit_nano_1.wav",      # 나노봇 '사각사각' (tools/make_nanobot_sounds.py)
+	"hit_nano_2": "res://assets/audio/hit_nano_2.wav",
+	"hit_nano_3": "res://assets/audio/hit_nano_3.wav",
 	"cpr_hit": "res://assets/audio/sfx_cpr_hit.wav",
 	"cpr_miss": "res://assets/audio/sfx_cpr_miss.wav",
 	"cpr_fail": "res://assets/audio/sfx_cpr_fail.wav",

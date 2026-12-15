@@ -31,12 +31,13 @@ const WALK_FRAMES := 8
 ##   ultrasonic 3 초음파(전기식): 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링, 물 많이
 ##   fossil     4 화석 발굴기(치과용 미니 착암기): 앞뒤로 쿵쿵 찍음, 돌가루, 낮게 덜덜거리는 소리, 물 없음
 ##   laser      5 레이저: 떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
-##   nanobot    6 나노봇 분사기: 치석에서 조금 떨어진 곳에서 작은 로봇 떼를 뿌려 치석을 갉아 먹음, 물 없음 (그림은 임시)
+##   nanobot    6 나노봇 분사기: 치석에서 조금 떨어진 곳에서 작은 로봇 떼를 뿌려 치석을 갉아 먹음, 윙윙 작동음, 사각사각 깨지는 소리, 물 없음
 const TOOLS := ["manual", "sonic", "ultrasonic", "fossil", "laser", "nanobot"]
-const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9), "nanobot": Vector2(0, 9)}
-const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0, "nanobot": 1.7}
+const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9), "nanobot": Vector2(0, 5)}
+const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0, "nanobot": 1.0}
 ## 작동음: 소닉은 본편 진동음을 낮게, 초음파와 레이저는 귀가 편한 낮은 소리 (tools/make_tool_sounds.py)
-const TOOL_LOOPS := {"ultrasonic": "res://assets/audio/tool_ultra_loop.wav", "laser": "res://assets/audio/tool_laser_loop.wav"}
+const TOOL_LOOPS := {"ultrasonic": "res://assets/audio/tool_ultra_loop.wav", "laser": "res://assets/audio/tool_laser_loop.wav",
+		"nanobot": "res://assets/audio/tool_nanobot_loop.wav"}
 const TOOL_WATER := {"sonic": 0.5, "ultrasonic": 1.4}
 const COL_LASER := Color("ff6fa8")
 
@@ -111,7 +112,6 @@ func _ready() -> void:
 		_try_load("tool_" + t, "res://assets/scaling/tool_%s.png" % t)
 	_buzz_streams["sonic"] = _buzz.stream
 	_buzz_streams["fossil"] = _buzz.stream     # 본편 진동음을 아주 낮게 = 덜덜덜
-	_buzz_streams["nanobot"] = _buzz.stream    # 높고 가늘게 윙윙 (작은 로봇 떼, 임시)
 	for t in TOOL_LOOPS:
 		var wav := load(TOOL_LOOPS[t]) as AudioStreamWAV
 		if wav != null:
@@ -1028,10 +1028,11 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 		"nanobot":
 			# 로봇 떼가 치석을 갉을 때마다 작은 조각과 반짝임
 			if _on_tartar and _hit_t <= 0.0:
+				Sfx.play("hit_nano_%d" % randi_range(1, 3), -11.0 + randf_range(-1.5, 0.5))
 				_spawn_bit(_tip + Vector2(randf_range(-4, 4), randf_range(-3, 3)), randi_range(0, 1))
 				if randf() < 0.4:
 					_add_fx("sparkle", 4, _tip, 0.15, 0.35)
-				_hit_t = 0.1
+				_hit_t = 0.14
 		"laser":
 			# 빔이 치석을 부술 때마다 '퐁' 하고 터짐
 			if _on_tartar and _hit_t <= 0.0:
