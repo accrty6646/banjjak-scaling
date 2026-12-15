@@ -36,6 +36,10 @@ func _run() -> void:
 	for i in 5:
 		await process_frame
 	var g = main.game
+	# 진료 준비 카드가 먼저 뜨고, 누르면 시작
+	_check(main.card_visible() and not g._running, "intro card first")
+	main.press_card()
+	await process_frame
 	_check(g._running, "day not running")
 	_check(not g._cells[0].is_empty(), "no tartar")
 	var first: String = g.patient
@@ -44,6 +48,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_check(g.patients_today == 1, "patients_today=%d" % g.patients_today)
+	_check(g.today_species.size() == 1 and g.today_stages.size() == 1 and gs.patients_total == 1 and g.today_tartar > 0.0 and gs.tartar_total >= g.today_tartar, "today log / totals")
 	_check(g.today_earned > 0, "no coins earned")
 	print("patient 1 (%s): earned %d coins" % [first, g.today_earned])
 	# 다음 환자가 올라오는지
@@ -173,6 +178,10 @@ func _run() -> void:
 	_check(main.settling, "not settling")
 	_check(gs.coins == today, "coins after settle %d vs %d" % [gs.coins, today])
 	_check(main._layer.visible, "settlement hidden")
+	# 오늘 결과 카드 → 업그레이드 화면
+	_check(main.card_visible() and not main._map.visible and gs.days_total >= 1, "result card")
+	main.press_card()
+	_check(not main.card_visible(), "result card closes")
 	# 마인드맵: 보이고, 노드 선택 후 상세 창에서 구매
 	_check(main._map.visible and main._map._cards.has("power") and main._map._cards.has("unit"), "map shown")
 	gs.coins = 50
@@ -198,6 +207,9 @@ func _run() -> void:
 	_check(gs.buy("scaler"), "buy scaler after power")
 	# 다음 날
 	main._on_next_day()
+	await process_frame
+	_check(main.card_visible() and not g._running, "intro before day 2")
+	main.press_card()
 	await process_frame
 	_check(gs.day == 2 and not main.settling and g._running, "next day")
 	_check(g.today_earned == 0, "today not reset")
@@ -238,6 +250,8 @@ func _run() -> void:
 	gs.reset_run()
 	_check(gs.tool_tier() == 1 and gs.helper_count() == 1 and gs.income_mult() > 1.0, "perm start bonuses")
 	main.restart_from_scratch()
+	await process_frame
+	main.press_card()
 	await process_frame
 	_check(g._running and not main.settling and gs.day == 1, "new clinic day 1")
 	# 새 갈래: 치석, 돈, 보건사 장비, 코인 줍기, 화석 발굴기

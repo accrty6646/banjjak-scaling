@@ -43,7 +43,7 @@ func _ready() -> void:
 	cheat.clinic = self
 	add_child(cheat)
 	await get_tree().process_frame
-	game.start_day()
+	_show_intro()
 
 
 ## 미니게임이 키 입력을 모두 처리됨으로 표시하므로 _input 에서 먼저 받음
@@ -53,6 +53,11 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept"):
 			get_viewport().set_input_as_handled()
 			_close_unlock()
+		return
+	if card_visible() and not _pause.visible and not cheat.visible and event.is_action_pressed("ui_accept"):
+		# 진료 준비·결과 카드: 엔터, 스페이스로 다음
+		get_viewport().set_input_as_handled()
+		press_card()
 		return
 	if event.is_action_pressed("cheat_menu"):
 		get_viewport().set_input_as_handled()
@@ -157,20 +162,19 @@ func _build_settings_button() -> void:
 	var b := GearButton.new()
 	b.tooltip_text = "설정 (Esc)"
 	b.focus_mode = Control.FOCUS_NONE
-	b.position = Vector2(620, 2)
+	b.position = Vector2(24, 9)                  # 위쪽 바 맨 왼쪽 칸 (제목 칸 바로 왼쪽, clinic_scaling.gd _draw_game)
 	b.custom_minimum_size = Vector2(17, 17)
 	b.size = Vector2(17, 17)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(COL_PANEL, 0.8)
-	sb.set_corner_radius_all(3)
+	sb.bg_color = COL_NAVY
 	b.add_theme_stylebox_override("normal", sb)
 	var hov := sb.duplicate()
 	hov.bg_color = COL_PANEL.lightened(0.15)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", hov)
-	b.modulate = Color(1, 1, 1, 0.5)
+	b.modulate = Color(1, 1, 1, 0.75)
 	b.mouse_entered.connect(func(): b.modulate.a = 1.0)
-	b.mouse_exited.connect(func(): b.modulate.a = 0.5)
+	b.mouse_exited.connect(func(): b.modulate.a = 0.75)
 	b.pressed.connect(func():
 		if not _pause.visible and not cheat.visible:
 			toggle_pause())
@@ -344,7 +348,7 @@ func _on_day_finished() -> void:
 	if GameState.can_prestige() and not could_prestige:
 		_new_unlocks.append("새로 병원 열기가 가능해졌어요!")
 	Sfx.play("done")
-	_show_settlement()
+	_show_result()
 
 
 func _build_settlement() -> void:
@@ -377,6 +381,18 @@ func _build_settlement() -> void:
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 1)
 	_panel.add_child(_box)
+	# 가운데 카드: 진료 시작 전(오늘 준비)과 끝난 뒤(오늘 결과)
+	_card = PanelContainer.new()
+	var cs := box.duplicate() as StyleBoxFlat
+	cs.border_color = COL_SUB
+	cs.set_content_margin_all(10)
+	_card.add_theme_stylebox_override("panel", cs)
+	_card.custom_minimum_size = Vector2(440, 0)
+	_layer.add_child(_card)
+	_card_box = VBoxContainer.new()
+	_card_box.add_theme_constant_override("separation", 3)
+	_card.add_child(_card_box)
+	_card.visible = false
 	_layer.visible = false
 
 
@@ -416,6 +432,8 @@ func _clear() -> void:
 
 
 func _show_settlement() -> void:
+	_card.visible = false
+	_panel.visible = true
 	_map.visible = true
 	_footer.visible = true
 	_map.reset_view()
@@ -455,10 +473,11 @@ func _toast(text: String) -> void:
 func _refresh_header() -> void:
 	_clear()
 	_box.add_child(_label(tr("SETTLE_TITLE") % GameState.day + "   %s · %s" % [GameState.island_name(), GameState.hospital_info().get("name", "")], 13, COL_YELLOW))
-	_box.add_child(_label(tr("SETTLE_SUMMARY") % [GameState.format_number(game.today_earned), game.patients_today,
+	_box.add_child(_label(tr("SETTLE_SUMMARY") % [GameState.format_number(game.today_earned), game.today_species.size(),
 			GameState.format_number(GameState.coins)], 10, COL_MINT))
 	for line in _new_unlocks:
 		_box.add_child(_label("★ " + line, 9, COL_YELLOW))
+	_box.add_child(_record_row(9))
 	var nxt := GameState.next_unlock()
 	var goal := ""
 	if not nxt.is_empty():
@@ -474,6 +493,7 @@ func _refresh_header() -> void:
 		c.queue_free()
 	if GameState.can_prestige():
 		var pr := _button("새로 병원 열기 (황금 이빨 +%d)" % GameState.prestige_reward(), 10)
+		pr.icon = _gold_tex
 		var st := (pr.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
 		st.bg_color = COL_YELLOW
 		pr.add_theme_stylebox_override("normal", st)
@@ -497,6 +517,8 @@ func open_new_clinic() -> void:
 		game.visible = false
 	var old_name := GameState.island_name()
 	var got := GameState.do_prestige()
+	_card.visible = false
+	_panel.visible = true
 	_map.visible = false
 	_footer.visible = false
 	Sfx.play("done")
@@ -514,6 +536,8 @@ func open_new_clinic() -> void:
 
 func _show_office() -> void:
 	Sfx.play("menu_select")
+	_card.visible = false
+	_panel.visible = true
 	_map.visible = false
 	_footer.visible = false
 	_clear()
@@ -553,17 +577,229 @@ func _show_office() -> void:
 func _on_next_day() -> void:
 	Sfx.play("menu_select")
 	GameState.start_next_day()
-	_layer.visible = false
 	settling = false
-	game.start_day()
+	_show_intro()
 
 
 ## 치트의 저장 초기화: 정산 화면을 닫고 1일차부터 다시
 func restart_from_scratch() -> void:
 	_last_tool = GameState.tool_tier()
 	_last_helper_tool = GameState.helper_tool_tier()
-	_layer.visible = false
 	settling = false
 	_new_unlocks.clear()
 	game.visible = true
+	_show_intro()
+
+
+# --- 진료 전후 카드: 오늘 준비(시작 전), 오늘 결과(끝난 뒤) ---------------------------
+
+var _card: PanelContainer
+var _card_box: VBoxContainer
+var _card_button: Button
+var _gold_tex: Texture2D = preload("res://assets/ui/golden_tooth.png")
+
+
+func _card_clear() -> void:
+	for c in _card_box.get_children():
+		_card_box.remove_child(c)
+		c.queue_free()
+	_card.size = Vector2.ZERO
+
+
+func _card_open(button_text: String, on_press: Callable) -> void:
+	var b := _button(button_text, 12)
+	b.custom_minimum_size = Vector2(0, 24)
+	var st := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
+	st.bg_color = COL_YELLOW
+	b.add_theme_stylebox_override("normal", st)
+	b.add_theme_color_override("font_color", COL_NAVY)
+	b.pressed.connect(on_press)
+	_card_box.add_child(b)
+	_card_button = b
+	_map.visible = false
+	_footer.visible = false
+	_panel.visible = false
+	_card.visible = true
+	_layer.visible = true
+	_card.reset_size()
+	_card.position = ((Vector2(640, 360) - _card.size) / 2.0).round()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func card_visible() -> bool:
+	return _layer.visible and _card.visible
+
+
+func press_card() -> void:
+	if card_visible() and _card_button != null:
+		_card_button.pressed.emit()
+
+
+## 숫자 칸: 작은 제목 + 큰 숫자
+func _stat(title: String, value: String, col: Color, icon: Texture2D = null) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COL_NAVY
+	sb.set_corner_radius_all(3)
+	sb.set_content_margin_all(4)
+	p.add_theme_stylebox_override("panel", sb)
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -2)
+	p.add_child(v)
+	var t := _label(title, 8, COL_SUB)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 3)
+	if icon != null:
+		var ic := TextureRect.new()
+		ic.texture = icon
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		row.add_child(ic)
+	row.add_child(_label(value, 13, col))
+	v.add_child(row)
+	return p
+
+
+## 누적 기록 한 줄 (병원을 새로 열어도 남는 기록)
+func _record_row(size: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	row.add_child(_label("누적 기록  깬 치석 %s · 치료한 환자 %s마리 · 진료 %d일" % [GameState.format_number(GameState.tartar_total),
+			GameState.format_number(GameState.patients_total), GameState.days_total], size, COL_SUB))
+	var ic := TextureRect.new()
+	ic.texture = _gold_tex
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	row.add_child(ic)
+	var gold := "황금 이빨 %d" % GameState.golden
+	if GameState.can_prestige():
+		gold += " (병원을 새로 열면 +%d)" % GameState.prestige_reward()
+	row.add_child(_label(gold, size, COL_YELLOW))
+	return row
+
+
+## 다음 해금까지 막대
+func _goal_bar() -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	var nxt := GameState.next_unlock()
+	var text := ""
+	var ratio := 1.0
+	if not nxt.is_empty():
+		text = "다음 해금: %s" % ClinicScaling.tier_text(int(nxt.tier))
+		var prev := GameState.tier_need(int(nxt.tier) - 1) if int(nxt.tier) > 1 else 0.0
+		ratio = clampf((GameState.tartar_run - prev) / maxf(1.0, float(nxt.need) - prev), 0.0, 1.0)
+		text += "   (캔 치석 %s / %s)" % [GameState.format_number(GameState.tartar_run), GameState.format_number(nxt.need)]
+	else:
+		var need := float(GameState.balance.get("prestige", {}).get("min_total", 0))
+		ratio = clampf(GameState.run_total / maxf(1.0, need), 0.0, 1.0)
+		text = "모두 해금! 새로 병원 열기까지: 누적 수익 %s / %s" % [GameState.format_number(GameState.run_total), GameState.format_number(need)]
+	v.add_child(_label(text, 9, COL_TEXT))
+	var bar := Control.new()
+	bar.custom_minimum_size = Vector2(0, 6)
+	var bg := ColorRect.new()
+	bg.color = COL_NAVY
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bar.add_child(bg)
+	var fg := ColorRect.new()
+	fg.color = COL_MINT
+	fg.anchor_bottom = 1.0
+	fg.anchor_right = ratio
+	bar.add_child(fg)
+	v.add_child(bar)
+	return v
+
+
+## 진료 시작 전: 오늘 준비
+func _show_intro() -> void:
+	_layer.visible = true
+	_card_clear()
+	_card_box.add_child(_label("%d일차 진료 준비" % GameState.day, 15, COL_YELLOW))
+	_card_box.add_child(_label("%s · %s" % [GameState.island_name(), GameState.hospital_info().get("name", "")], 9, COL_SUB))
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 4)
+	stats.add_child(_stat("진료 시간", "%d초" % int(GameState.day_length()), COL_TEXT))
+	stats.add_child(_stat("손 도구", tr("TOOL_%d" % GameState.tool_tier()), COL_MINT))
+	stats.add_child(_stat("동물보건사", "%d명" % GameState.helper_count(), COL_MINT))
+	stats.add_child(_stat("보유 코인", GameState.format_number(GameState.coins), COL_YELLOW))
+	_card_box.add_child(stats)
+	var nxt_tool := GameState.next_tool_level(GameState.level("power"))
+	if nxt_tool > 0:
+		_card_box.add_child(_label("긁는 힘 Lv.%d → Lv.%d에 새 도구: %s" % [GameState.level("power"), nxt_tool,
+				tr("TOOL_%d" % GameState.tool_tier_at(nxt_tool))], 9, COL_SUB))
+	_card_box.add_child(_goal_bar())
+	_card_box.add_child(HSeparator.new())
+	_card_box.add_child(_record_row(8))
+	_card_open("진료 시작  (Space)", _begin_day)
+
+
+func _begin_day() -> void:
+	if not card_visible():
+		return
+	Sfx.play("menu_select")
+	_card.visible = false
+	_layer.visible = false
 	game.start_day()
+
+
+## 진료 끝난 뒤: 오늘 결과 (치료한 환자, 번 코인, 깬 치석, 치석 단계별 보상, 새로 열린 것, 누적 기록)
+func _show_result() -> void:
+	_card_clear()
+	_card_box.add_child(_label(tr("SETTLE_TITLE") % GameState.day, 15, COL_YELLOW))
+	_card_box.add_child(_label("%s · %s" % [GameState.island_name(), GameState.hospital_info().get("name", "")], 9, COL_SUB))
+	var stats := HBoxContainer.new()
+	stats.add_theme_constant_override("separation", 4)
+	stats.add_child(_stat("치료한 환자", "%d마리" % game.today_species.size(), COL_MINT))
+	stats.add_child(_stat("번 코인", "+" + GameState.format_number(game.today_earned), COL_YELLOW))
+	stats.add_child(_stat("깬 치석", GameState.format_number(game.today_tartar), COL_TEXT))
+	_card_box.add_child(stats)
+	# 오늘 치료한 동물들 (앉은 모습, 순서대로)
+	if not game.today_species.is_empty():
+		var pets := HBoxContainer.new()
+		pets.add_theme_constant_override("separation", 1)
+		var shown := mini(game.today_species.size(), 16)
+		for i in shown:
+			var tex := game.sit_texture(game.today_species[i])
+			if tex == null:
+				continue
+			var tr_ := TextureRect.new()
+			tr_.texture = tex
+			tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tr_.custom_minimum_size = Vector2(22, 22)
+			pets.add_child(tr_)
+		if game.today_species.size() > shown:
+			pets.add_child(_label("+%d" % (game.today_species.size() - shown), 9, COL_SUB))
+		_card_box.add_child(pets)
+	# 치석 단계별 보상
+	_card_box.add_child(_label("치석 단계별 보상", 10, COL_TEXT))
+	var stages: Array = game.today_stages.keys()
+	stages.sort()
+	if stages.is_empty():
+		_card_box.add_child(_label("오늘은 치료를 끝낸 환자가 없어요", 9, COL_SUB))
+	for st in stages:
+		var row_d: Dictionary = game.today_stages[st]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var sw := TextureRect.new()
+		sw.texture = ClinicScaling.tartar_swatch(int(st))
+		sw.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		sw.custom_minimum_size = Vector2(28, 16)
+		row.add_child(sw)
+		var nm := _label("%d단계 %s" % [int(st), GameState.stage_info(int(st)).get("name", "")], 9, COL_TEXT)
+		nm.custom_minimum_size = Vector2(170, 0)
+		row.add_child(nm)
+		var cnt := _label("%d마리" % int(row_d.count), 9, COL_MINT)
+		cnt.custom_minimum_size = Vector2(60, 0)
+		row.add_child(cnt)
+		row.add_child(_label("+%s 코인" % GameState.format_number(float(row_d.coins)), 9, COL_YELLOW))
+		_card_box.add_child(row)
+	for line in _new_unlocks:
+		_card_box.add_child(_label("★ " + line, 9, COL_YELLOW))
+	_card_box.add_child(HSeparator.new())
+	_card_box.add_child(_record_row(8))
+	_card_open("업그레이드하러 가기  (Space)", func():
+		Sfx.play("menu_select")
+		_show_settlement())

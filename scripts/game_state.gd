@@ -21,6 +21,10 @@ var seen_animals: Array = []
 var seen_stages: Array = []
 ## 이번 병원에서 캔 치석 양 (동물·치석 해금 기준). 새로 병원 열면 0
 var tartar_run: float = 0.0
+## 누적 기록 (병원을 새로 열어도 남음): 깬 치석 양, 치료한 환자 수, 진료한 날
+var tartar_total: float = 0.0
+var patients_total: int = 0
+var days_total: int = 0
 ## 설정 (user://settings.json, 저장과 따로)
 const SETTINGS_PATH := "user://settings.json"
 var settings := {"volume": 0.8, "fullscreen": false}
@@ -288,6 +292,7 @@ func helper_focus() -> float:
 
 
 func settle_day(earned: int) -> void:
+	days_total += 1
 	coins += earned
 	run_total += earned
 	lifetime_total += earned
@@ -356,8 +361,15 @@ func tier_need(t: int) -> float:
 
 
 ## 깎은 작업량을 치석 양으로 더함 (얇은 치석 같은 업그레이드로 작업량이 줄어도 캔 양은 그대로 셈)
-func add_tartar(work: float) -> void:
-	tartar_run += work / maxf(0.01, tartar_work_mult()) * float(balance.get("tartar_unit", 10))
+func add_tartar(work: float) -> float:
+	var amount := work / maxf(0.01, tartar_work_mult()) * float(balance.get("tartar_unit", 10))
+	tartar_run += amount
+	tartar_total += amount
+	return amount
+
+
+func add_patient() -> void:
+	patients_total += 1
 
 
 ## 이 단계에서 새로 열리는 것: {"animals": [...], "stages": [...]}
@@ -487,7 +499,8 @@ func start_next_day() -> void:
 func save_game() -> void:
 	var data := {"coins": coins, "day": day, "levels": levels, "run_total": run_total, "lifetime_total": lifetime_total,
 			"golden": golden, "perm_levels": perm_levels, "prestige_count": prestige_count,
-			"seen_animals": seen_animals, "seen_stages": seen_stages, "tartar_run": tartar_run}
+			"seen_animals": seen_animals, "seen_stages": seen_stages, "tartar_run": tartar_run,
+			"tartar_total": tartar_total, "patients_total": patients_total, "days_total": days_total}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -511,6 +524,9 @@ func load_game() -> void:
 	prestige_count = int(parsed.get("prestige_count", 0))
 	seen_animals = parsed.get("seen_animals", [])
 	tartar_run = float(parsed.get("tartar_run", 0.0))
+	tartar_total = float(parsed.get("tartar_total", tartar_run))
+	patients_total = int(parsed.get("patients_total", 0))
+	days_total = int(parsed.get("days_total", maxi(0, day - 1)))
 	seen_stages = []
 	for st in parsed.get("seen_stages", []):
 		seen_stages.append(int(st))
@@ -528,6 +544,9 @@ func reset_save() -> void:
 	golden = 0
 	prestige_count = 0
 	tartar_run = 0.0
+	tartar_total = 0.0
+	patients_total = 0
+	days_total = 0
 	# 갤러리(만난 동물·치석)는 새 게임을 해도 남김
 	for id in levels:
 		levels[id] = 0

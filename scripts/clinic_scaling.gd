@@ -44,6 +44,10 @@ const COL_LASER := Color("ff6fa8")
 var day_length := 180.0
 var today_earned := 0
 var patients_today := 0
+## 오늘 기록 (하루 정산 화면): 깬 치석 양, 치석 단계별 {count, coins}, 치료한 동물 순서대로 (옆 진료 포함)
+var today_tartar := 0.0
+var today_stages := {}
+var today_species: Array[String] = []
 var patient := "puppy"
 
 var _queue: Array[String] = []
@@ -109,6 +113,7 @@ func _ready() -> void:
 		for i in WALK_FRAMES:
 			_try_load("walk_%s_%d" % [sp, i + 1], "res://assets/sprites/%s_walk_side_%d.png" % [src, i + 1])
 	_try_load("bench", "res://assets/props/waiting_bench.png")
+	_try_load("golden_tooth", "res://assets/ui/golden_tooth.png")
 	for i in 4:
 		_try_load("coin_%d" % (i + 1), "res://assets/ui/coin_%d.png" % (i + 1))
 	for t in TOOLS:
@@ -134,6 +139,9 @@ func start_day() -> void:
 	_coin_fx.clear()
 	_hint_done = GameState.day > 1
 	patients_today = 0
+	today_tartar = 0.0
+	today_stages.clear()
+	today_species.clear()
 	unlocked_today.clear()
 	_coin_acc = 0.0
 	_walkers.clear()
@@ -389,7 +397,7 @@ func note_tartar(work: float) -> void:
 	if work <= 0.0:
 		return
 	var t0 := GameState.tier()
-	GameState.add_tartar(work)
+	today_tartar += GameState.add_tartar(work)
 	for t in range(t0 + 1, GameState.tier() + 1):
 		var line := tier_text(t)
 		unlocked_today.append(line)
@@ -545,6 +553,7 @@ func _end_round() -> void:
 		_popup(Vector2(320, 198), "", "보험금  +%s" % GameState.format_number(insured), COL_YELLOW)
 	_add_fx("sparkle", 5, Vector2(320, 170), 0.6, 2.0)
 	Sfx.play("done")
+	_record_patient(patient, patient_stage, _patient_coins)
 	_walkers.append({"sp": patient, "x": 320.0, "t": 0.0})
 	_next_delay = GameState.patient_delay()
 	# 다음 환자를 부름: 말풍선 + 의자에서 문까지 걸어감 (대기 시간 안에 도착하게)
@@ -597,6 +606,16 @@ func _setup_units() -> void:
 		units.append(_new_unit_patient())
 
 
+## 치료 끝난 환자를 오늘 기록과 누적 기록에 남김
+func _record_patient(sp: String, stage: int, coins: float) -> void:
+	var row: Dictionary = today_stages.get(stage, {"count": 0, "coins": 0.0})
+	row.count = int(row.count) + 1
+	row.coins = float(row.coins) + coins
+	today_stages[stage] = row
+	today_species.append(sp)
+	GameState.add_patient()
+
+
 func _new_unit_patient() -> Dictionary:
 	var sp := _random_animal()
 	var st := _random_stage()
@@ -633,6 +652,7 @@ func _update_units(delta: float) -> void:
 			var c := unit_reward(u)
 			var box := _unit_rect(i)
 			_add_coins(c, Vector2.INF, true)
+			_record_patient(String(u.sp), int(u.stage), c)
 			_popup(box.position + Vector2(UNIT_BOX.x / 2, -6), "", "+%s" % GameState.format_number(c), COL_MINT)
 			units[i] = _new_unit_patient()
 			units[i].pop = 0.0
@@ -729,10 +749,11 @@ func _draw_game() -> void:
 	if _mw == 0:
 		return
 	# 위쪽 바 왼쪽 제목 자리를 "N일차 진료 · 환자 이름" 으로
-	var title_rect := Rect2(BAR_POS + Vector2(8, 5), Vector2(186, 17))
+	# 맨 왼쪽 칸(17x17)은 설정 버튼 자리 (clinic.gd GearButton), 제목은 그 오른쪽
+	var title_rect := Rect2(BAR_POS + Vector2(28, 5), Vector2(166, 17))
 	_canvas.draw_rect(title_rect, COL_NAVY)
-	_text(BAR_POS + Vector2(13, 17), "%s · %s · %s" % [tr("HUD_TITLE") % GameState.day, SPECIES_NAMES.get(patient, ""),
-			GameState.stage_info(patient_stage).get("name", "")], 9, COL_TEXT, 180.0, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(BAR_POS + Vector2(31, 17), "%s · %s · %s" % [tr("HUD_TITLE") % GameState.day, SPECIES_NAMES.get(patient, ""),
+			GameState.stage_info(patient_stage).get("name", "")], 9, COL_TEXT, 160.0, HORIZONTAL_ALIGNMENT_CENTER)
 	if stage_penalty(patient_stage) < 0.5 and _running:
 		_text(Vector2(170, 76), "치석이 단단해서 잘 안 깎여요 (긁는 힘이 더 필요)", 9, COL_YELLOW, 300.0, HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -771,7 +792,15 @@ func _draw_hud() -> void:
 	_text(Vector2(right - 200, 322), today_text, 13 + bump, COL_YELLOW, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
 	var tw := ThemeDB.fallback_font.get_string_size(today_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13 + bump).x
 	_draw_coin(Vector2(right - tw - 9, 317))
-	_text(Vector2(right - 200, 340), tr("HUD_WALLET") % GameState.format_number(GameState.coins), 10, COL_SUB, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	var wallet := tr("HUD_WALLET") % GameState.format_number(GameState.coins)
+	_text(Vector2(right - 200, 340), wallet, 10, COL_SUB, 200.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	# 황금 이빨 (병원을 새로 열 때 받는 영구 화폐): 보유 코인 왼쪽
+	var gold_text := "%d" % GameState.golden
+	var ww := ThemeDB.fallback_font.get_string_size(wallet, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var gx := right - ww - 14.0
+	_text(Vector2(gx - 60, 340), gold_text, 10, COL_YELLOW, 60.0, HORIZONTAL_ALIGNMENT_RIGHT)
+	var gw := ThemeDB.fallback_font.get_string_size(gold_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	_blit("golden_tooth", Vector2(gx - gw - 9, 336))
 	if GameState.helper_count() > 0:
 		_text(Vector2(right - 380, 340), tr("HUD_HELPERS") % GameState.helper_count(), 10, COL_MINT, 160.0, HORIZONTAL_ALIGNMENT_RIGHT)
 		_draw_helper_tool()
