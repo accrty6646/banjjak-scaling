@@ -31,9 +31,9 @@ const WALK_FRAMES := 8
 ##   ultrasonic 3 초음파(전기식): 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링, 물 많이
 ##   fossil     4 화석 발굴기(치과용 미니 착암기): 앞뒤로 쿵쿵 찍음, 돌가루, 낮게 덜덜거리는 소리, 물 없음
 ##   laser      5 레이저: 떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
-##   nanobot    6 나노봇 분사기: 치석에서 조금 떨어진 곳에서 작은 로봇 떼를 뿌려 치석을 갉아 먹음, 윙윙 작동음, 사각사각 깨지는 소리, 물 없음
+##   nanobot    6 나노봇 분사기: 치석에서 조금 떨어진 곳에서 작은 로봇이 하나씩 스르륵 날아가 치석을 깨고 돌아옴, 윙윙 작동음, 사각사각 깨지는 소리, 물 없음
 const TOOLS := ["manual", "sonic", "ultrasonic", "fossil", "laser", "nanobot"]
-const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9), "nanobot": Vector2(0, 5)}
+const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9), "nanobot": Vector2(0, 6)}
 const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0, "nanobot": 1.0}
 ## 작동음: 소닉은 본편 진동음을 낮게, 초음파와 레이저는 귀가 편한 낮은 소리 (tools/make_tool_sounds.py)
 const TOOL_LOOPS := {"ultrasonic": "res://assets/audio/tool_ultra_loop.wav", "laser": "res://assets/audio/tool_laser_loop.wav",
@@ -87,6 +87,9 @@ var _buzz_db := 0.0
 var _hit_t := 0.0                      # 초음파 타격 간격
 var _kick := 0.0                       # 초음파 반동 (1 → 0)
 var _puffs: Array = []                 # 소닉 공기 김 {pos, age}
+var _bots: Array = []                  # 나노봇 {from, to, t, state(0 나감, 1 깨기, 2 돌아옴), col, trail}
+var _bot_launch_t := 0.0
+var _nozzle := Vector2.ZERO             # 지금 나노봇 분사구(그림 끝) 화면 위치
 var _puff_t := 0.0
 var time_frozen := false              # 치트: 하루 시간 멈춤
 var _coin_acc := 0.0
@@ -110,6 +113,7 @@ func _ready() -> void:
 		_try_load("coin_%d" % (i + 1), "res://assets/ui/coin_%d.png" % (i + 1))
 	for t in TOOLS:
 		_try_load("tool_" + t, "res://assets/scaling/tool_%s.png" % t)
+	_try_load("tool_nanobot_rot", "res://assets/scaling/tool_nanobot_rot.png")   # 게임 각도로 미리 돌린 그림 (도트가 덜 깨짐)
 	_buzz_streams["sonic"] = _buzz.stream
 	_buzz_streams["fossil"] = _buzz.stream     # 본편 진동음을 아주 낮게 = 덜덜덜
 	for t in TOOL_LOOPS:
@@ -995,6 +999,7 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 		pf.age += delta
 		pf.pos += Vector2(randf_range(-6, 6), -14.0) * delta
 	_puffs = _puffs.filter(func(pf): return float(pf.age) < 0.5)
+	_update_bots(delta, tool == "nanobot" and _vibrating and _running)
 	if not _vibrating or not _running:
 		return
 	var axis := Vector2.RIGHT.rotated(SCALER_ANGLE)
@@ -1025,14 +1030,6 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 				for i in 2:
 					_spawn_bit(_tip, randi_range(1, 2))
 				_hit_t = 0.07
-		"nanobot":
-			# 로봇 떼가 치석을 갉을 때마다 작은 조각과 반짝임
-			if _on_tartar and _hit_t <= 0.0:
-				Sfx.play("hit_nano_%d" % randi_range(1, 3), -11.0 + randf_range(-1.5, 0.5))
-				_spawn_bit(_tip + Vector2(randf_range(-4, 4), randf_range(-3, 3)), randi_range(0, 1))
-				if randf() < 0.4:
-					_add_fx("sparkle", 4, _tip, 0.15, 0.35)
-				_hit_t = 0.14
 		"laser":
 			# 빔이 치석을 부술 때마다 '퐁' 하고 터짐
 			if _on_tartar and _hit_t <= 0.0:
@@ -1072,22 +1069,117 @@ func _emit_water(delta: float, on_tooth: bool) -> void:
 ##   레이저: 치석에서 조금 떨어진 곳에서 빔을 쏴 부숨 (빔이 닿는 곳 = 커서)
 const MANUAL_STROKES := 3.0
 const LASER_GAP := 20.0
-const NANO_GAP := 16.0
-const NANO_COUNT := 14
+const NANO_GAP := 18.0
+const NANO_MAX := 9                     # 한 번에 날아다니는 나노봇 수
+const NANO_TIP := Vector2(0, 6)         # 똑바른 그림의 끝
+const NANO_ROT_TIP := Vector2(0.6, 50.3) # 미리 돌린 그림의 끝 (tools/make_nanobot_sprite.py 출력)
+const NANO_LEDS := [[Vector2(61, 4), Color("ff4fa3")], [Vector2(64, 4), Color("4ef2e0")], [Vector2(67, 4), Color("ffe14d")]]
+const NANO_COLS := [Color("4ef2e0"), Color("ff7ad9"), Color("ffe14d")]
+const LASER_DIR := Vector2(-5, 3)       # 레이저 팁이 꺾인 방향 (그림 좌표): 빔도 이 방향으로 나감
 
 
-## 나노봇 떼: 분사구에서 나와 커서 둘레를 빙빙 돌며 갉아 먹음 (흰 몸, 민트 눈 2픽셀)
-func _draw_nanobots(nozzle: Vector2, tip: Vector2) -> void:
-	for i in NANO_COUNT:
-		var ph := fposmod(_tool_anim * 1.6 + i / float(NANO_COUNT), 1.0)
-		var a := i * 2.399 + _tool_anim * (5.0 + (i % 3))
-		var orbit := Vector2(cos(a), sin(a) * 0.7) * (2.0 + (i % 4) * 1.2)
-		var p := nozzle.lerp(tip, minf(1.0, ph * 2.0)) + orbit * minf(1.0, ph * 2.0)
-		p = p.round()
-		_canvas.draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)), Color("1f2233"))
-		_canvas.draw_rect(Rect2(p - Vector2(1, 1), Vector2(1, 1)), Color("f4f6fb"))
-		if i % 2 == 0:
-			_canvas.draw_rect(Rect2(p, Vector2(1, 1)), Color("a9dcc9"))
+## 나노봇: 분사구에서 하나씩 스르륵 날아가(감속), 치석 위에서 갉아 깨고, 다시 분사구로 돌아옴
+func _update_bots(delta: float, active: bool) -> void:
+	if active:
+		_bot_launch_t -= delta * GameState.scrape_anim_rate()
+		var out := 0
+		for b in _bots:
+			if int(b.state) < 2:
+				out += 1
+		if _bot_launch_t <= 0.0 and out < NANO_MAX:
+			var r := maxf(3.0, GameState.scrape_radius())
+			var to := _tip + Vector2.from_angle(randf() * TAU) * randf_range(0.0, r)
+			_bots.append({"from": _nozzle, "to": to, "t": 0.0, "state": 0, "col": NANO_COLS[randi() % NANO_COLS.size()],
+					"bend": randf_range(-10.0, 10.0), "trail": []})
+			_bot_launch_t = 0.07
+	for b in _bots:
+		b.t = float(b.t) + delta
+		var p := _bot_pos(b)
+		var tr: Array = b.trail
+		tr.push_front(p)
+		if tr.size() > 4:
+			tr.pop_back()
+		match int(b.state):
+			0:
+				if float(b.t) >= 0.22:
+					b.state = 1
+					b.t = 0.0
+					# 내려앉아 깨기: 치석이면 사각 소리 + 조각 + 반짝
+					if active and _on_tartar:
+						if _hit_t <= 0.0:
+							Sfx.play("hit_nano_%d" % randi_range(1, 3), -11.0 + randf_range(-1.5, 0.5))
+							_hit_t = 0.12
+						_spawn_bit(b.to, randi_range(0, 2))
+						if randf() < 0.35:
+							_add_fx("sparkle", 3, b.to, 0.12, 0.3)
+			1:
+				if float(b.t) >= 0.32 or not active:
+					b.state = 2
+					b.t = 0.0
+					b.from = b.to
+			2:
+				pass
+	_bots = _bots.filter(func(b): return not (int(b.state) == 2 and float(b.t) >= 0.2))
+
+
+func _bot_pos(b: Dictionary) -> Vector2:
+	match int(b.state):
+		0:
+			# 나감: 처음엔 빠르고 끝에서 천천히 내려앉음 + 살짝 휘는 길
+			var f := clampf(float(b.t) / 0.22, 0.0, 1.0)
+			var e := 1.0 - pow(1.0 - f, 3.0)
+			var from: Vector2 = b.from
+			var to: Vector2 = b.to
+			var side := (to - from).orthogonal().normalized()
+			return from.lerp(to, e) + side * float(b.bend) * sin(e * PI)
+		1:
+			# 깨기: 제자리에서 오물오물
+			var t := float(b.t)
+			return (b.to as Vector2) + Vector2(sin(t * 60.0) * 0.8, absf(sin(t * 45.0)) * -0.8)
+		_:
+			# 돌아옴: 분사구로 빨려 들어감
+			var f := clampf(float(b.t) / 0.2, 0.0, 1.0)
+			return (b.from as Vector2).lerp(_nozzle, f * f)
+
+
+func _draw_bots() -> void:
+	var outline := Color("1a1530")
+	for b in _bots:
+		var col: Color = b.col
+		var tr: Array = b.trail
+		if int(b.state) != 1:
+			for i in range(1, tr.size()):
+				_canvas.draw_rect(Rect2((tr[i] as Vector2).round(), Vector2(1, 1)), Color(col, 0.55 - i * 0.12))
+		var p := (_bot_pos(b)).round()
+		var blink := int(_anim * 8.0 + p.x) % 2 == 0
+		_canvas.draw_circle(p + Vector2(0.5, 0.5), 3.5, Color(col, 0.22))
+		# 작은 로봇 (5x4): 안테나 불빛, 외곽선, 흰 몸, 민트 눈
+		_canvas.draw_rect(Rect2(p + Vector2(0, -2), Vector2(1, 1)), col if blink else Color.WHITE)
+		_canvas.draw_rect(Rect2(p + Vector2(-1, -1), Vector2(3, 1)), outline)
+		_canvas.draw_rect(Rect2(p + Vector2(-2, 0), Vector2(5, 1)), outline)
+		_canvas.draw_rect(Rect2(p + Vector2(-1, 0), Vector2(1, 1)), Color("f4f6fb"))
+		_canvas.draw_rect(Rect2(p + Vector2(0, 0), Vector2(2, 1)), Color("4ef2e0"))
+		_canvas.draw_rect(Rect2(p + Vector2(-1, 1), Vector2(3, 1)), outline)
+		if int(b.state) == 1:
+			_canvas.draw_rect(Rect2(p + Vector2(-2, 1), Vector2(1, 1)), outline if blink else Color(0, 0, 0, 0))
+			_canvas.draw_rect(Rect2(p + Vector2(2, 1), Vector2(1, 1)), Color(0, 0, 0, 0) if blink else outline)
+
+
+## 나노봇 분사기 위의 빛: LED 깜빡임, 끝 구슬 빛, 가끔 몸통에 반짝
+func _draw_nano_glow(pos: Vector2) -> void:
+	var on := _vibrating and _running
+	var tip_glow := 0.35 + (0.35 + 0.2 * sin(_anim * 20.0) if on else 0.1 * sin(_anim * 3.0))
+	_canvas.draw_circle(pos, 3.5 if on else 2.5, Color(0.31, 0.95, 0.88, tip_glow * 0.5))
+	for i in NANO_LEDS.size():
+		var led: Array = NANO_LEDS[i]
+		var lit := int(_anim * (9.0 if on else 2.0)) % 3 == i
+		if lit:
+			var lp := pos + ((led[0] as Vector2) - NANO_TIP).rotated(SCALER_ANGLE)
+			_canvas.draw_circle(lp, 2.0, Color(led[1] as Color, 0.45))
+	if on:
+		var gl := fposmod(_anim * 1.5, 1.0)          # 몸통을 훑고 지나가는 빛
+		var gp := pos + (Vector2(18 + gl * 50.0, 2) - NANO_TIP).rotated(SCALER_ANGLE)
+		_canvas.draw_circle(gp, 1.5, Color(1, 1, 1, 0.55 * sin(gl * PI)))
 
 
 func _manual_phase() -> float:
@@ -1128,23 +1220,30 @@ func _draw_scaler() -> void:
 			if _vibrating:
 				pos += axis * (absf(sin(_tool_anim * 45.0)) * 2.5 + _kick * 2.0)
 		"laser":
-			# 레이저는 치석에 대지 않음: 커서보다 손잡이 쪽으로 떨어져 있고, 쏠 때 살짝 반동
-			pos += axis * LASER_GAP
+			# 레이저는 치석에 대지 않음: 꺾인 팁이 커서를 바라보게 떨어져 있고, 쏠 때 살짝 반동
+			var beam := -LASER_DIR.normalized().rotated(SCALER_ANGLE)   # 커서 → 팁 방향
+			pos += beam * LASER_GAP
 			if _vibrating:
-				pos += axis * (0.6 + 0.6 * sin(_tool_anim * 50.0))
+				pos += beam * (0.6 + 0.6 * sin(_tool_anim * 50.0))
 		"nanobot":
 			# 분사기는 치석에 대지 않음: 커서보다 손잡이 쪽으로 떨어져 있음
 			pos += axis * NANO_GAP
+			_nozzle = pos
 	if tool == "laser" and _vibrating:
 		_draw_laser_beam(pos, _tip)
-	if tool == "nanobot" and _vibrating:
-		_draw_nanobots(pos, _tip)
 	for pf in _puffs:
 		var a := 1.0 - float(pf.age) / 0.5
 		_canvas.draw_circle((pf.pos as Vector2).round(), 1.5 + float(pf.age) * 4.0, Color(0.96, 0.97, 1.0, 0.45 * a))
-	_canvas.draw_set_transform(pos, SCALER_ANGLE + rot, Vector2.ONE)
-	_canvas.draw_texture(tex, -TOOL_TIPS.get(tool, Vector2.ZERO))
-	_canvas.draw_set_transform(Vector2.ZERO)
+	var rot_tex: Texture2D = _tex.get("tool_nanobot_rot") if tool == "nanobot" else null
+	if rot_tex != null:
+		_canvas.draw_texture(rot_tex, (pos - NANO_ROT_TIP).round())
+		_draw_nano_glow(pos)
+	else:
+		_canvas.draw_set_transform(pos, SCALER_ANGLE + rot, Vector2.ONE)
+		_canvas.draw_texture(tex, -TOOL_TIPS.get(tool, Vector2.ZERO))
+		_canvas.draw_set_transform(Vector2.ZERO)
+	if not _bots.is_empty():
+		_draw_bots()
 	if _vibrating and (tool == "sonic" or tool == "ultrasonic"):
 		_blit("spray_%d" % (1 + int(_anim * 12.0) % 4), _tip + fwd * 8.0, Vector2(0.7, 0.7), Color(1, 1, 1, 0.7), fwd.angle() + PI)
 
