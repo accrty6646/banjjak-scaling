@@ -89,10 +89,13 @@ func _run() -> void:
 	_check(gs.is_maxed("hours") and not gs.can_buy("hours") and not gs.buy("hours"), "hours max not enforced")
 	gs.coins = 0
 	gs.levels["hours"] = 0
-	# 도구 교체(×2씩, 최대 3), 동물보건사 교육, 대기실 정리, 의료 보험
-	gs.levels["tool"] = 2
-	_check(is_equal_approx(gs.scrape_mult(), 3.2 * 2.25) and is_equal_approx(gs.power(), 6.0), "tool mult=%f" % gs.scrape_mult())
-	gs.levels["tool"] = 0
+	# 도구: 긁는 힘 레벨이 tool_power_levels 를 넘으면 저절로 바뀜 (속도 ×1.5, 힘 +2.5씩)
+	var m0: float = gs.scrape_mult()
+	gs.levels["power"] = 12
+	_check(gs.tool_tier() == 2 and is_equal_approx(gs.scrape_mult(), m0 * 2.25) and is_equal_approx(gs.power(), 9.0), "tool mult=%f power=%f" % [gs.scrape_mult(), gs.power()])
+	_check(gs.next_tool_level(12) == 22 and gs.next_tool_level(40) == -1 and gs.tool_tier_at(39) == 4, "next tool level")
+	_check(not gs.get_upgrade("tool").has("id") and not gs.get_upgrade("helper_tool").has("id"), "tool upgrades removed")
+	gs.levels["power"] = 0
 	gs.levels["helper"] = 2
 	gs.levels["training"] = 2
 	_check(is_equal_approx(gs.helper_speed(), 0.45), "helper_speed=%f" % gs.helper_speed())
@@ -126,9 +129,9 @@ func _run() -> void:
 	main.cheat._add_coins(1000)
 	_check(gs.coins == 1000, "cheat coins")
 	gs.coins = 0
-	main.cheat._set_level("tool", 99)
-	_check(gs.level("tool") == 4, "cheat level clamp")
-	main.cheat._set_level("tool", 0)
+	main.cheat._set_level("range", 99)
+	_check(gs.level("range") == 10, "cheat level clamp")
+	main.cheat._set_level("range", 0)
 	# 동물/치석 고르기
 	main.cheat._pick_species("husky")
 	_check(g.patient == "husky" and g.species == "husky", "cheat species=%s" % g.patient)
@@ -137,7 +140,8 @@ func _run() -> void:
 	gs.tartar_run = 0.0
 	_check(gs.tier() == 1 and gs.unlocked_animals() == ["puppy", "cat"] and gs.max_stage() == 1, "tier1 puppy+cat")
 	main.cheat._next_tier()
-	_check(gs.tier() == 2 and gs.unlocked_animals().has("husky") and gs.max_stage() == 2 and g._banner.contains("허스키") and g.unlocked_today[-1].contains("허스키"), "tier2 husky + stage2 + banner t=%d st=%d b=%s n=%d" % [gs.tier(), gs.max_stage(), g._banner, g.unlocked_today.size()])
+	_check(gs.tier() == 2 and gs.unlocked_animals().has("husky") and gs.max_stage() == 2 and main._unlock_layer.visible and g.unlocked_today[-1].contains("허스키"), "tier2 husky + stage2 + popup t=%d st=%d n=%d" % [gs.tier(), gs.max_stage(), g.unlocked_today.size()])
+	main._close_unlock()
 	main.cheat._next_tier()
 	main.cheat._next_tier()
 	_check(gs.unlocked_animals().has("wolf") and gs.unlocked_animals().has("panda") and gs.max_stage() == 4, "tier4 wolf panda")
@@ -200,13 +204,13 @@ func _run() -> void:
 	# 치석·동물 해금 (누적 수익)
 	gs.tartar_run = 0.0
 	_check(gs.max_stage() == 1 and gs.unlocked_animals().size() == 2, "start unlocks")
-	gs.tartar_run = 1500.0
-	_check(gs.max_stage() == 3 and gs.unlocked_animals().has("senior") and not gs.unlocked_animals().has("wolf"), "unlocks at 1500")
+	gs.tartar_run = 7000.0
+	_check(gs.max_stage() == 3 and gs.unlocked_animals().has("senior") and not gs.unlocked_animals().has("wolf"), "unlocks at 7000")
 	gs.levels["power"] = 0
 	_check(g.stage_penalty(3) < g.stage_penalty(2), "harder stage slower")
-	gs.levels["tool"] = 1
+	gs.levels["power"] = 6
 	_check(g.stage_penalty(3) > 0.4, "sonic power helps stage 3")
-	gs.levels["tool"] = 0
+	gs.levels["power"] = 0
 	_check(g.patient_mult("cat", 3) > g.patient_mult("puppy", 1), "patient mult")
 	# 병원 확장, 치과 유닛: 유닛은 병원 자리까지만
 	_check(gs.is_maxed("unit"), "unit needs hospital")
@@ -222,7 +226,7 @@ func _run() -> void:
 	g._update_units(0.1)
 	_check(g.today_earned > earned2 and g.units[0].done < 0.01, "unit patient finished and paid")
 	# 새로 병원 열기
-	gs.run_total = 400000000.0
+	gs.run_total = 800000000.0
 	gs.coins = 5
 	_check(gs.can_prestige() and gs.prestige_reward() >= 5, "prestige ready reward=%d" % gs.prestige_reward())
 	main.open_new_clinic()
@@ -239,12 +243,11 @@ func _run() -> void:
 	# 새 갈래: 치석, 돈, 보건사 장비, 코인 줍기, 화석 발굴기
 	gs.levels["softener"] = 5
 	gs.levels["power"] = 0
-	gs.levels["tool"] = 0
 	_check(gs.hardness_eff(1) > 0.4, "softener eff=%f" % gs.hardness_eff(1))
 	gs.levels["softener"] = 0
-	gs.levels["helper_tool"] = 1
-	_check(gs.helper_power() > gs.power() and gs.helper_radius() > gs.scrape_radius(), "helper tool %f %f %f %f" % [gs.helper_power(), gs.power(), gs.helper_radius(), gs.scrape_radius()])
-	gs.levels["helper_tool"] = 0
+	gs.levels["helper_power"] = 6
+	_check(gs.helper_tool_tier() == 1 and gs.helper_power() > gs.power() and gs.helper_radius() > gs.scrape_radius(), "helper tool %f %f %f %f" % [gs.helper_power(), gs.power(), gs.helper_radius(), gs.scrape_radius()])
+	gs.levels["helper_power"] = 0
 	_check(gs.get_upgrade("insurance").group == "money", "insurance in money")
 	g._coin_fx.clear()
 	var e0: int = g.today_earned
@@ -255,11 +258,34 @@ func _run() -> void:
 	gs.levels["auto_collect"] = 8
 	_check(gs.auto_collect_delay() >= 0.0, "auto collect")
 	gs.levels["auto_collect"] = 0
-	gs.levels["tool"] = 3
-	_check(g.current_tool() == "fossil", "tier 3 = fossil drill")
-	gs.levels["tool"] = 4
-	_check(g.current_tool() == "laser", "tier 4 = laser")
-	gs.levels["tool"] = 0
+	gs.levels["power"] = 22
+	_check(g.current_tool() == "laser", "tier 3 = laser")
+	gs.levels["power"] = 32
+	_check(g.current_tool() == "steam", "tier 4 = steam")
+	gs.levels["power"] = 40
+	_check(g.current_tool() == "fossil", "tier 5 = fossil drill")
+	gs.levels["power"] = 0
+	# 해금 창: 캔 치석이 목표를 넘으면 게임이 멈추고 창이 뜸, 확인하면 다시 진행
+	gs.tartar_run = 0.0
+	g.note_tartar(100.0)
+	await process_frame
+	await process_frame
+	_check(main._unlock_layer.visible and paused, "unlock popup pauses")
+	while main._unlock_layer.visible:
+		main._close_unlock()
+		await process_frame
+	_check(not main._unlock_layer.visible and not paused, "unlock popup closes q=%d pause=%s cheat=%s" % [main._unlock_queue.size(), main._pause.visible, main.cheat.visible])
+	gs.levels["power"] = 5
+	main._last_tool = 0
+	gs.levels["power"] = 6
+	main._on_purchased("power")
+	await process_frame
+	await process_frame
+	_check(main._unlock_layer.visible and main._last_tool == 1, "tool popup")
+	main._close_unlock()
+	gs.levels["power"] = 0
+	main._last_tool = 0
+	gs.tartar_run = 0.0
 	# Esc 일시 정지
 	main.toggle_pause()
 	_check(paused and main._pause.visible, "pause open")

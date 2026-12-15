@@ -12,6 +12,7 @@ extends ScalingMinigame
 signal coins_earned(amount: int)
 signal patient_finished
 signal day_finished
+signal tier_unlocked(t: int)            # 캔 치석이 해금 목표를 넘음 (clinic.gd 가 해금 창을 띄움)
 
 const SPECIES := ["puppy", "cat", "husky", "senior", "wolf", "panda", "mammoth", "sabertooth", "dino"]
 const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키", "senior": "노령견", "wolf": "늑대", "panda": "판다", "mammoth": "매머드", "sabertooth": "검치호랑이", "dino": "공룡"}
@@ -24,15 +25,16 @@ const DOOR_X := 152.0                  # 진료실 문 가운데 (대기 의자 
 var _entering := {}                    # 대기실에서 진료실 문으로 걸어가는 다음 환자 {sp, x, t, speed}
 var _bubble_t := 0.0                   # "들어오세요~" 말풍선 남은 시간
 const WALK_FRAMES := 8
-## 도구 교체 단계별 그림과 끝(치석에 닿는 점) 위치: 수동 → 소닉 → 초음파 → 레이저
-##   manual     전원도 물도 없음. 앞뒤로 긁는 손동작, 긁는 소리
-##   sonic      압축 공기식: 느리고 둥글게(타원) 떨림, 낮게 웅웅거리는 소리, 물 조금, 뒤쪽에서 공기 새는 김
-##   ultrasonic 전기식: 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링, 물 많이
-##   laser      떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
-##   fossil     화석 발굴기(치과용 미니 착암기): 앞뒤로 쿵쿵 찍음, 돌가루, 낮게 덜덜거리는 소리, 물 없음
-const TOOLS := ["manual", "sonic", "ultrasonic", "fossil", "laser"]
-const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9)}
-const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0}
+## 도구 단계별 그림과 끝(치석에 닿는 점) 위치. 긁는 힘 레벨이 balance.json tool_power_levels 를 넘을 때마다 다음 도구로 바뀜
+##   manual     1 수동: 전원도 물도 없음. 앞뒤로 긁는 손동작, 긁는 소리
+##   sonic      2 소닉(압축 공기식): 느리고 둥글게(타원) 떨림, 낮게 웅웅거리는 소리, 물 조금, 뒤쪽에서 공기 새는 김
+##   ultrasonic 3 초음파(전기식): 앞뒤 직선으로 아주 빠르게 떨림, 치석에 닿으면 탁탁 반동 + 링, 물 많이
+##   laser      4 레이저: 떨림 없음, 끝에서 분홍 빛줄기와 불티, 높은 소리, 물 없음
+##   steam      5 온열 스팀: 뜨거운 김으로 빙하기 얼음 치석을 녹임. 끝에서 김이 뿜어 나옴, 물 대신 김 (그림은 임시)
+##   fossil     6 화석 발굴기(치과용 미니 착암기): 앞뒤로 쿵쿵 찍음, 돌가루, 낮게 덜덜거리는 소리, 물 없음
+const TOOLS := ["manual", "sonic", "ultrasonic", "laser", "steam", "fossil"]
+const TOOL_TIPS := {"manual": Vector2(0, 8), "sonic": Vector2(0, 11), "ultrasonic": Vector2(0, 9), "fossil": Vector2(0, 9), "laser": Vector2(0, 9), "steam": Vector2(0, 9)}
+const TOOL_PITCH := {"sonic": 0.55, "ultrasonic": 1.0, "fossil": 0.32, "laser": 1.0, "steam": 0.42}
 ## 작동음: 소닉은 본편 진동음을 낮게, 초음파와 레이저는 귀가 편한 낮은 소리 (tools/make_tool_sounds.py)
 const TOOL_LOOPS := {"ultrasonic": "res://assets/audio/tool_ultra_loop.wav", "laser": "res://assets/audio/tool_laser_loop.wav"}
 const TOOL_WATER := {"sonic": 0.5, "ultrasonic": 1.4}
@@ -109,6 +111,7 @@ func _ready() -> void:
 		_try_load("tool_" + t, "res://assets/scaling/tool_%s.png" % t)
 	_buzz_streams["sonic"] = _buzz.stream
 	_buzz_streams["fossil"] = _buzz.stream     # 본편 진동음을 아주 낮게 = 덜덜덜
+	_buzz_streams["steam"] = _buzz.stream      # 낮게 쉬익거리는 소리 (임시)
 	for t in TOOL_LOOPS:
 		var wav := load(TOOL_LOOPS[t]) as AudioStreamWAV
 		if wav != null:
@@ -214,6 +217,38 @@ func _paint_cell(img: Image, c: Vector2i, kind: int, strength: float, rng: Rando
 			var col := tartar_pixel(patient_stage, p, cols)
 			col.a = (0.55 + 0.3 * strength) if patient_stage == 1 else (0.78 + 0.22 * strength)
 			img.set_pixel(p.x, p.y, col)
+
+
+func sit_texture(animal: String) -> Texture2D:
+	return _tex.get("sit_" + animal)
+
+
+func tool_texture(id: String) -> Texture2D:
+	return _tex.get("tool_" + id)
+
+
+## 해금 창에 보여 줄 치석 조각 그림 (게임과 같은 무늬, 둥근 덩어리)
+static func tartar_swatch(stage: int) -> Texture2D:
+	var cols: Array = []
+	var rows: Array = GameState.stage_info(stage).get("colors", [])
+	if rows.size() >= 2:
+		for h in rows[1]:
+			cols.append(Color(String(h)))
+	if cols.size() < 3:
+		cols = [Color("d8b07a"), Color("a07a4a"), Color("f0d8a8")]
+	var w := 26
+	var h := 16
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in h:
+		for x in w:
+			var d := Vector2((x - w / 2.0 + 0.5) / (w / 2.0), (y - h / 2.0 + 0.5) / (h / 2.0))
+			var edge := 1.0 + 0.12 * sin(x * 1.3) + 0.1 * cos(y * 1.7)
+			if d.length() <= edge * 0.95:
+				var col := tartar_pixel(stage, Vector2i(x, y), cols)
+				if d.length() > edge * 0.8:
+					col = col.darkened(0.25)
+				img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 
 static func _hash01(x: int, y: int) -> float:
@@ -354,7 +389,7 @@ func note_tartar(work: float) -> void:
 	for t in range(t0 + 1, GameState.tier() + 1):
 		var line := tier_text(t)
 		unlocked_today.append(line)
-		show_banner("해금! " + line)
+		tier_unlocked.emit(t)
 
 
 ## "새 손님 허스키 · 새 치석 2단계 (누런 치석)"
@@ -820,7 +855,7 @@ func _draw_hint() -> void:
 func _draw_helper_tool() -> void:
 	if _mw == 0:
 		return
-	var tool := String(TOOLS[clampi(GameState.level("helper_tool"), 0, TOOLS.size() - 1)])
+	var tool := String(TOOLS[clampi(GameState.helper_tool_tier(), 0, TOOLS.size() - 1)])
 	var tex: Texture2D = _tex.get("tool_" + tool)
 	for i in helpers.size():
 		var h: Dictionary = helpers[i]
@@ -990,6 +1025,14 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 				for i in 2:
 					_spawn_bit(_tip, randi_range(1, 2))
 				_hit_t = 0.07
+		"steam":
+			# 끝에서 뜨거운 김이 계속 뿜어 나옴, 치석에 닿으면 녹아 떨어지는 조각
+			if _puff_t <= 0.0:
+				_puffs.append({"pos": _tip + Vector2(randf_range(-3, 3), -2), "age": 0.0})
+				_puff_t = 0.06
+			if _on_tartar and _hit_t <= 0.0:
+				_spawn_bit(_tip, randi_range(0, 1))
+				_hit_t = 0.15
 		"laser":
 			# 빔이 치석을 부술 때마다 '퐁' 하고 터짐
 			if _on_tartar and _hit_t <= 0.0:
@@ -1001,7 +1044,7 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 ## 물: 수동과 레이저는 물이 없음 (레이저는 대신 분홍 불티), 소닉은 물이 적음
 func _emit_water(delta: float, on_tooth: bool) -> void:
 	match current_tool():
-		"manual":
+		"manual", "steam":
 			pass
 		"fossil":
 			# 물 대신 돌가루 (회색 점이 흩날림)
@@ -1064,6 +1107,10 @@ func _draw_scaler() -> void:
 			# 전기 진동: 앞뒤 직선으로 아주 빠르게 + 치석을 칠 때마다 손잡이 쪽으로 툭 튕겼다 돌아옴
 			if _vibrating:
 				pos += axis * ((0.8 if int(_tool_anim * 90.0) % 2 == 0 else -0.8) + _kick * 2.5)
+		"steam":
+			# 김이 뿜어질 때마다 아주 살짝 떨림
+			if _vibrating:
+				pos += axis * (0.4 * sin(_tool_anim * 25.0))
 		"fossil":
 			# 착암기: 앞뒤로 쿵쿵 (손잡이 쪽으로 튀었다 찍음)
 			if _vibrating:

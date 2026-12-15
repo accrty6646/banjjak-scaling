@@ -32,8 +32,13 @@ func _ready() -> void:
 	game.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(game)
 	game.day_finished.connect(_on_day_finished)
+	game.tier_unlocked.connect(_on_tier_unlocked)
 	_build_settlement()
 	_build_pause()
+	_build_settings_button()
+	_build_unlock()
+	_last_tool = GameState.tool_tier()
+	_last_helper_tool = GameState.helper_tool_tier()
 	cheat = preload("res://scripts/cheat_panel.gd").new()
 	cheat.clinic = self
 	add_child(cheat)
@@ -43,6 +48,12 @@ func _ready() -> void:
 
 ## 미니게임이 키 입력을 모두 처리됨으로 표시하므로 _input 에서 먼저 받음
 func _input(event: InputEvent) -> void:
+	if _unlock_layer.visible:
+		# 해금 창이 떠 있는 동안: Esc, 엔터, 스페이스는 확인
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("ui_accept"):
+			get_viewport().set_input_as_handled()
+			_close_unlock()
+		return
 	if event.is_action_pressed("cheat_menu"):
 		get_viewport().set_input_as_handled()
 		if not _pause.visible:
@@ -76,7 +87,17 @@ func _build_pause() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	panel.add_child(box)
-	box.add_child(_label("일시 정지", 16, COL_YELLOW))
+	box.add_child(_label("일시 정지 · 설정", 16, COL_YELLOW))
+	box.add_child(_volume_row())
+	var fs := CheckButton.new()
+	fs.text = "전체 화면"
+	fs.add_theme_font_size_override("font_size", 11)
+	fs.button_pressed = bool(GameState.settings.get("fullscreen", false))
+	fs.toggled.connect(func(on: bool):
+		GameState.settings["fullscreen"] = on
+		GameState.apply_settings()
+		GameState.save_settings())
+	box.add_child(fs)
 	var resume := _button("계속하기", 13)
 	resume.pressed.connect(toggle_pause)
 	box.add_child(resume)
@@ -88,6 +109,212 @@ func _build_pause() -> void:
 	panel.reset_size()
 	panel.position = ((Vector2(640, 360) - panel.size) / 2.0).round()
 	_pause.visible = false
+
+
+func _volume_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var vl := _label("소리 크기", 11, COL_TEXT)
+	vl.custom_minimum_size = Vector2(60, 0)
+	row.add_child(vl)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = float(GameState.settings.get("volume", 0.8))
+	slider.custom_minimum_size = Vector2(130, 16)
+	var pct := _label("%d%%" % int(slider.value * 100), 10, COL_SUB)
+	slider.value_changed.connect(func(v: float):
+		GameState.settings["volume"] = v
+		GameState.apply_settings()
+		pct.text = "%d%%" % int(v * 100))
+	slider.drag_ended.connect(func(_c): GameState.save_settings(); Sfx.play("menu_move"))
+	row.add_child(slider)
+	row.add_child(pct)
+	return row
+
+
+# --- 진료 화면 오른쪽 위 설정 버튼 (반투명, 마우스를 올리면 진해짐) → 일시 정지·설정 창 ---------
+
+var _settings_layer: CanvasLayer
+
+
+class GearButton extends Button:
+	func _draw() -> void:
+		var c := size / 2.0
+		var col := Color("f4f6fb")
+		for i in 8:
+			var a := i * TAU / 8.0
+			draw_line(c + Vector2.from_angle(a) * 3.0, c + Vector2.from_angle(a) * 6.5, col, 2.5)
+		draw_circle(c, 4.5, col)
+		draw_circle(c, 2.0, Color("2c3350"))
+
+
+func _build_settings_button() -> void:
+	_settings_layer = CanvasLayer.new()
+	_settings_layer.layer = 30                  # 정산 화면(40)보다 아래: 진료 중에만 보임
+	add_child(_settings_layer)
+	var b := GearButton.new()
+	b.tooltip_text = "설정 (Esc)"
+	b.focus_mode = Control.FOCUS_NONE
+	b.position = Vector2(620, 2)
+	b.custom_minimum_size = Vector2(17, 17)
+	b.size = Vector2(17, 17)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(COL_PANEL, 0.8)
+	sb.set_corner_radius_all(3)
+	b.add_theme_stylebox_override("normal", sb)
+	var hov := sb.duplicate()
+	hov.bg_color = COL_PANEL.lightened(0.15)
+	b.add_theme_stylebox_override("hover", hov)
+	b.add_theme_stylebox_override("pressed", hov)
+	b.modulate = Color(1, 1, 1, 0.5)
+	b.mouse_entered.connect(func(): b.modulate.a = 1.0)
+	b.mouse_exited.connect(func(): b.modulate.a = 0.5)
+	b.pressed.connect(func():
+		if not _pause.visible and not cheat.visible:
+			toggle_pause())
+	_settings_layer.add_child(b)
+
+
+func _process(_delta: float) -> void:
+	_settings_layer.visible = not _layer.visible and not _pause.visible
+
+
+# --- 해금 창: 새 환자, 새 치석, 새 도구가 열리면 게임을 멈추고 그림과 함께 작게 띄움 ---------
+
+var _unlock_layer: CanvasLayer
+var _unlock_box: VBoxContainer
+var _unlock_panel: PanelContainer
+var _unlock_queue: Array = []                  # [{title, items: [{tex, name, scale}]}]
+var _unlock_mouse := Input.MOUSE_MODE_VISIBLE
+var _last_tool := 0
+var _last_helper_tool := 0
+
+
+func _build_unlock() -> void:
+	_unlock_layer = CanvasLayer.new()
+	_unlock_layer.layer = 60
+	_unlock_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_unlock_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.02, 0.03, 0.06, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_unlock_layer.add_child(dim)
+	_unlock_panel = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COL_PANEL
+	sb.border_color = COL_YELLOW
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(10)
+	_unlock_panel.add_theme_stylebox_override("panel", sb)
+	_unlock_box = VBoxContainer.new()
+	_unlock_box.add_theme_constant_override("separation", 6)
+	_unlock_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_unlock_panel.add_child(_unlock_box)
+	_unlock_layer.add_child(_unlock_panel)
+	_unlock_layer.visible = false
+
+
+func show_unlock(title: String, items: Array) -> void:
+	_unlock_queue.append({"title": title, "items": items})
+	if not _unlock_layer.visible:
+		_unlock_mouse = Input.mouse_mode
+		_open_next_unlock()
+
+
+func _open_next_unlock() -> void:
+	var u: Dictionary = _unlock_queue.pop_front()
+	for c in _unlock_box.get_children():
+		_unlock_box.remove_child(c)
+		c.queue_free()
+	var head := _label(String(u.title), 15, COL_YELLOW)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_unlock_box.add_child(head)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	for it in u.items:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 3)
+		var frame := PanelContainer.new()
+		var fb := StyleBoxFlat.new()
+		fb.bg_color = COL_NAVY
+		fb.set_corner_radius_all(3)
+		fb.set_content_margin_all(6)
+		frame.add_theme_stylebox_override("panel", fb)
+		var tr_ := TextureRect.new()
+		var tex: Texture2D = it.get("tex")
+		tr_.texture = tex
+		tr_.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		tr_.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr_.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		var sc := float(it.get("scale", 2.0))
+		tr_.custom_minimum_size = (tex.get_size() * sc) if tex != null else Vector2(40, 40)
+		frame.add_child(tr_)
+		frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		col.add_child(frame)
+		var nm := _label(String(it.name), 10, COL_TEXT)
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(nm)
+		if it.has("sub"):
+			var sub := _label(String(it.sub), 8, COL_SUB)
+			sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			col.add_child(sub)
+		row.add_child(col)
+	_unlock_box.add_child(row)
+	var ok := _button("확인", 12)
+	ok.custom_minimum_size = Vector2(90, 20)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ok.pressed.connect(_close_unlock)
+	_unlock_box.add_child(ok)
+	_unlock_panel.reset_size()
+	_unlock_panel.size = Vector2.ZERO
+	_unlock_layer.visible = true
+	await get_tree().process_frame
+	if not _unlock_layer.visible:
+		return                                  # 한 프레임 안에 닫힘
+	_unlock_panel.reset_size()
+	_unlock_panel.position = ((Vector2(640, 360) - _unlock_panel.size) / 2.0).round()
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Sfx.play("done")
+
+
+func _close_unlock() -> void:
+	Sfx.play("menu_select")
+	if not _unlock_queue.is_empty():
+		_open_next_unlock()
+		return
+	_unlock_layer.visible = false
+	get_tree().paused = _pause.visible or cheat.visible
+	Input.mouse_mode = _unlock_mouse
+
+
+## 진료 중 캔 치석이 목표를 넘음: 새 환자와 새 치석
+func _on_tier_unlocked(t: int) -> void:
+	var c := GameState.tier_contents(t)
+	var items: Array = []
+	for a in c.animals:
+		items.append({"tex": game.sit_texture(a), "name": "새 환자: " + String(ClinicScaling.SPECIES_NAMES.get(a, a)), "scale": 2.0})
+	for st in c.stages:
+		items.append({"tex": ClinicScaling.tartar_swatch(st), "name": "새 치석 %d단계" % st, "sub": String(GameState.stage_info(st).get("name", "")), "scale": 3.0})
+	show_unlock("해금!", items)
+
+
+## 긁는 힘을 올려 도구 단계가 바뀌었으면 새 도구 창
+func _check_tool_unlock() -> void:
+	var t := GameState.tool_tier()
+	if t > _last_tool:
+		var id := String(ClinicScaling.TOOLS[t])
+		show_unlock("새 도구!", [{"tex": game.tool_texture(id), "name": tr("TOOL_%d" % t), "sub": "긁는 힘 Lv.%d 달성 · 힘, 범위, 속도 크게 상승" % GameState.level("power"), "scale": 2.0}])
+	var h := GameState.helper_tool_tier()
+	if h > _last_helper_tool:
+		var hid := String(ClinicScaling.TOOLS[h])
+		show_unlock("동물보건사 새 도구!", [{"tex": game.tool_texture(hid), "name": tr("TOOL_%d" % h), "sub": "보건사 긁는 힘 Lv.%d 달성" % GameState.level("helper_power"), "scale": 2.0}])
+	_last_tool = t
+	_last_helper_tool = h
 
 
 func toggle_pause() -> void:
@@ -199,10 +426,10 @@ func _show_settlement() -> void:
 
 ## 위쪽 요약 (오늘 번 코인, 새로 열린 것, 다음 목표)과 아래 버튼
 func _on_purchased(id: String) -> void:
-	if id == "tool":
-		var name := tr("TOOL_%d" % GameState.tool_tier())
-		_new_unlocks.append("새 도구: " + name)
-		_toast("해금! 새 도구 " + name)
+	if (id == "power" and GameState.tool_tier() > _last_tool) or (id == "helper_power" and GameState.helper_tool_tier() > _last_helper_tool):
+		if id == "power":
+			_new_unlocks.append("새 도구: " + tr("TOOL_%d" % GameState.tool_tier()))
+		_check_tool_unlock()
 	_refresh_header()
 
 
@@ -333,6 +560,8 @@ func _on_next_day() -> void:
 
 ## 치트의 저장 초기화: 정산 화면을 닫고 1일차부터 다시
 func restart_from_scratch() -> void:
+	_last_tool = GameState.tool_tier()
+	_last_helper_tool = GameState.helper_tool_tier()
 	_layer.visible = false
 	settling = false
 	_new_unlocks.clear()

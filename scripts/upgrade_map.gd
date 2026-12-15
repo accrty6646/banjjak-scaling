@@ -357,13 +357,14 @@ func _refresh_detail() -> void:
 static func desc_text(id: String) -> String:
 	var u := GameState.get_upgrade(id)
 	var text := TranslationServer.translate(u.desc_key)
-	if id == "tool":
-		text = TranslationServer.translate("TOOL_4") if GameState.is_maxed(id) else text % TranslationServer.translate("TOOL_%d" % (GameState.tool_tier() + 1))
+	if id == "power" or id == "helper_power":
+		# 긁는 힘이 정해진 레벨에 닿으면 도구가 저절로 바뀜: 다음 도구를 미리 알려 줌
+		var nxt := GameState.next_tool_level(GameState.level(id))
+		if nxt > 0:
+			text = TranslationServer.translate("UPG_POWER_NEXT") % [text, nxt, TranslationServer.translate("TOOL_%d" % (GameState.tool_tier_at(nxt)))]
 	elif id == "hospital":
 		var hs: Array = GameState.balance.get("hospitals", [])
 		text = "최대" if GameState.is_maxed(id) else text % hs[mini(GameState.hospital_stage() + 1, hs.size() - 1)].name
-	elif id == "helper_tool":
-		text = TranslationServer.translate("TOOL_4") if GameState.is_maxed(id) else text % TranslationServer.translate("TOOL_%d" % (GameState.level("helper_tool") + 1))
 	elif id == "unit" and GameState.is_maxed(id) and GameState.level("unit") < 3:
 		text = "병원을 확장하면 자리가 생겨요"
 	return text

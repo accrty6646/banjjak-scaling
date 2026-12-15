@@ -1,8 +1,8 @@
-"""30분 흐름 확인용 경제 시뮬레이션 (임시 모델). 실행: python3 tools/sim_progress.py [플레이어 속도, 기본 0.2]
+"""진행 흐름 확인용 경제 시뮬레이션 (임시 모델). 실행: python3 tools/sim_progress.py [플레이어 속도, 기본 0.2]
   플레이어 깎는 양(작업량/초) = 속도 P × 긁는 속도 배율 × (힘/단단함)² × (범위/6)²
   정산마다 도구 교체 > 병원 확장 > 유닛 > 가장 싼 것 순으로 삼 (잠긴 항목은 못 삼)."""
 import json, math, random, sys, os
-b = json.load(open(os.path.join(os.path.dirname(__file__), '..', 'data', 'balance.json')))
+b = json.load(open(os.environ.get('BALANCE') or os.path.join(os.path.dirname(__file__), '..', 'data', 'balance.json')))
 U = {u['id']: u for u in b['upgrades']}
 ST = {s['id']: s for s in b['tartar_stages']}
 AN = {a['id']: a for a in b['animals']}
@@ -17,9 +17,11 @@ def locked(i):
 def maxed(i):
     if i == 'unit': return lv[i] >= lv['hospital']
     return 'max_level' in U[i] and lv[i] >= U[i]['max_level']
-mult = lambda: b['base_scrape_mult'] * (1 + lv['scaler'] * U['scaler']['effect']) * b['tool_speed'] ** lv['tool']
-power = lambda: b['base_power'] + lv['power'] * U['power']['effect'] + lv['tool'] * b['tool_power']
-radius = lambda: b['base_radius'] + lv['range'] * U['range']['effect'] + lv['tool'] * b['tool_radius']
+TPL = b['tool_power_levels']
+tool = lambda: max(i for i, n in enumerate(TPL) if lv['power'] >= n)
+mult = lambda: b['base_scrape_mult'] * (1 + lv['scaler'] * U['scaler']['effect']) * b['tool_speed'] ** tool()
+power = lambda: b['base_power'] + lv['power'] * U['power']['effect'] + tool() * b['tool_power']
+radius = lambda: b['base_radius'] + lv['range'] * U['range']['effect'] + tool() * b['tool_radius']
 area = lambda: min(2.0, (radius() / 6.0) ** 2)
 eff = lambda st: min(1.5, (power() / ST[st]['hardness']) ** 2)
 hspeed = lambda: b['helper_speed'] * (1 + lv['training'] * U['training']['effect'])
@@ -36,7 +38,9 @@ def stage():
 events = []; seen = set()
 def ev(s):
     if s not in seen: seen.add(s); events.append((round(t / 60, 1), day, s))
-while t < 60 * 40:
+LIMIT = float(sys.argv[2]) if len(sys.argv) > 2 else 120
+lasttool = 0
+while t < 60 * LIMIT:
     day += 1
     L = b['day_length_sec'] + lv['hours'] * U['hours']['effect']
     dt = 0; earned = 0
@@ -60,15 +64,16 @@ while t < 60 * 40:
     if day == 1: ev('day1 earned %d' % earned)
     t += L + OVER
     coins += int(earned); run += int(earned)
-    ev('tier%d' % tier())
+    ev('tier%d' % tier()); ev('T%d pw%d' % (tier(), lv['power'])); ev('run %d @%.0f' % (run, t/60)) if day % 2 == 0 else None
     if run >= b['prestige']['min_total']: ev('PRESTIGE ready (golden %d)' % int(math.sqrt(run / b['prestige']['divisor'])))
     while True:
         opts = [i for i in U if not locked(i) and not maxed(i) and cost(i) <= coins]
         if not opts: break
-        pr = [i for i in ('tool', 'hospital', 'unit') if i in opts]
+        pr = [i for i in ('hospital', 'unit') if i in opts]
         pick = pr[0] if pr else min(opts, key=cost)
         coins -= cost(pick); lv[pick] += 1
-        ev('%s %d' % (pick, lv[pick]) if pick in ('tool', 'hospital', 'unit') or lv[pick] == 1 else 'x')
+        ev('%s %d' % (pick, lv[pick]) if pick in ('hospital', 'unit') or lv[pick] == 1 else 'x')
+        if tool() != lasttool: lasttool = tool(); ev('TOOL %d (power %d)' % (tool(), lv['power']))
 for e in events:
     if e[2] != 'x': print(e)
 print('final day', day, 'min', round(t / 60, 1), 'run', run, lv)

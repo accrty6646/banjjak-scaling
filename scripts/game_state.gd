@@ -133,7 +133,7 @@ func buy(id: String) -> bool:
 ## 긁는 속도 배율: 기본 × (1 + 속도 레벨 × 0.15) × 도구 단계마다 ×1.5
 func scrape_mult() -> float:
 	return float(balance.get("base_scrape_mult", 1.0)) * (1.0 + level("scaler") * float(get_upgrade("scaler").get("effect", 0.15))) \
-			* pow(float(balance.get("tool_speed", 1.5)), level("tool"))
+			* pow(float(balance.get("tool_speed", 1.5)), tool_tier())
 
 
 ## 긁는 동작(손동작, 떨림)의 빠르기: 긁는 속도 레벨 0 에서 0.6배, 30 레벨에서 2.5배까지 점점 빨라짐
@@ -145,13 +145,13 @@ func scrape_anim_rate() -> float:
 ## 긁는 힘: 치석 단단함과 비교해 얼마나 잘 깎이는지 정함 (기본 + 레벨 × 0.25 + 도구 단계 × 2.5)
 func power() -> float:
 	return float(balance.get("base_power", 1.0)) + level("power") * float(get_upgrade("power").get("effect", 0.25)) \
-			+ level("tool") * float(balance.get("tool_power", 2.5))
+			+ tool_tier() * float(balance.get("tool_power", 2.5))
 
 
 ## 긁는 범위(반지름 px): 처음엔 아주 좁게
 func scrape_radius() -> float:
 	return float(balance.get("base_radius", 3.0)) + level("range") * float(get_upgrade("range").get("effect", 0.6)) \
-			+ level("tool") * float(balance.get("tool_radius", 1.5))
+			+ tool_tier() * float(balance.get("tool_radius", 1.5))
 
 
 ## 힘 ÷ 단단함 의 제곱 (최대 1.5). 힘이 단단함의 절반이면 1/4 속도. pw 를 안 주면 원장님 힘
@@ -168,12 +168,12 @@ func upg_effect(id: String) -> float:
 
 func helper_power() -> float:
 	return float(balance.get("base_power", 1.0)) + level("helper_power") * upg_effect("helper_power") \
-			+ level("helper_tool") * float(balance.get("tool_power", 2.5))
+			+ helper_tool_tier() * float(balance.get("tool_power", 2.5))
 
 
 func helper_radius() -> float:
 	return float(balance.get("base_radius", 3.0)) + level("helper_range") * upg_effect("helper_range") \
-			+ level("helper_tool") * float(balance.get("tool_radius", 1.5))
+			+ helper_tool_tier() * float(balance.get("tool_radius", 1.5))
 
 
 # --- 치석 갈래 ---
@@ -218,9 +218,30 @@ func is_locked(id: String) -> bool:
 	return req is Dictionary and level(String(req.id)) < int(req.level)
 
 
-## 도구 교체 단계: 0 수동 → 1 소닉 → 2 초음파 → 3 레이저
+## 도구 단계 (0부터 5): 도구 교체 업그레이드 대신 긁는 힘 레벨이 tool_power_levels 를 넘을 때마다 저절로 바뀜
 func tool_tier() -> int:
-	return level("tool")
+	return tool_tier_at(level("power"))
+
+
+## 동물보건사 도구 단계: 보건사 긁는 힘 레벨로 같은 방식
+func helper_tool_tier() -> int:
+	return tool_tier_at(level("helper_power"))
+
+
+func tool_tier_at(power_level: int) -> int:
+	var t := 0
+	var needs: Array = balance.get("tool_power_levels", [0])
+	for i in needs.size():
+		if power_level >= int(needs[i]):
+			t = i
+	return t
+
+
+## 다음 도구가 생기는 긁는 힘 레벨 (마지막 도구면 -1)
+func next_tool_level(power_level: int) -> int:
+	var needs: Array = balance.get("tool_power_levels", [0])
+	var t := tool_tier_at(power_level)
+	return int(needs[t + 1]) if t + 1 < needs.size() else -1
 
 
 ## 다음 환자가 올라올 때까지 기다리는 시간 (대기실 정리로 줄어듦)
@@ -253,7 +274,7 @@ func helper_count() -> int:
 ## 동물보건사 한 명이 긁는 속도 (사람 손 기준 1.0). 보건사 속도 업그레이드로 +25%씩
 func helper_speed() -> float:
 	return float(balance.get("helper_speed", 0.3)) * (1.0 + level("training") * float(get_upgrade("training").get("effect", 0.25))) \
-			* pow(float(balance.get("tool_speed", 1.5)), level("helper_tool"))
+			* pow(float(balance.get("tool_speed", 1.5)), helper_tool_tier())
 
 
 ## 동물보건사 이동 속도 (px/초)
@@ -452,7 +473,8 @@ func reset_run() -> void:
 	tartar_run = 0.0
 	for id in levels:
 		levels[id] = 0
-	levels["tool"] = mini(perm_level("handy"), int(get_upgrade("tool").get("max_level", 3)))
+	# 손에 익은 도구: 긁는 힘이 두 번째 도구 레벨에서 시작
+	levels["power"] = int(balance.get("tool_power_levels", [0, 0])[1]) * mini(perm_level("handy"), 1)
 	levels["helper"] = perm_level("loyal")
 	save_game()
 

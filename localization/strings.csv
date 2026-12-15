@@ -17,10 +17,12 @@ UPG_TIP,꼼꼼한 마무리,Careful finish
 UPG_TIP_DESC,이빨 보너스 2배 확률 +2%,Double tooth bonus chance +2%
 UPG_TOOL,도구 교체,Upgrade tool
 UPG_TOOL_DESC,힘·범위·속도 크게 상승 · 다음: %s,Big power/range/speed boost · Next: %s
+TOOL_0,수동 핸드 스케일러,Hand scaler
 TOOL_1,소닉 스케일러,Sonic scaler
 TOOL_2,초음파 스케일러,Ultrasonic scaler
-TOOL_3,화석 발굴기,Fossil drill
-TOOL_4,레이저 스케일러,Laser scaler
+TOOL_3,레이저 스케일러,Laser scaler
+TOOL_4,온열 스팀 스케일러,Steam scaler
+TOOL_5,화석 발굴기,Fossil drill
 UPG_TRAINING,보건사 속도,Vet tech speed
 UPG_TRAINING_DESC,긁는 속도와 이동 속도 +25%,Scrape and move speed +25%
 UPG_WAITING,대기실 정리,Tidy waiting room
@@ -41,6 +43,7 @@ UPG_UNIT,치과 유닛 추가,Add dental unit
 UPG_UNIT_DESC,동물보건사가 옆 유닛 환자도 치료,Vet techs treat patients on extra units
 UPG_POWER,긁는 힘,Scraping power
 UPG_POWER_DESC,단단한 치석도 잘 깎임 (힘 +0.25),Hard tartar comes off easier (+0.25)
+UPG_POWER_NEXT,%s · Lv.%d에 새 도구: %s,%s · New tool at Lv.%d: %s
 UPG_RANGE,긁는 범위,Scraping range
 UPG_RANGE_DESC,한 번에 긁는 넓이 증가,Wider scraping area
 UPG_FOCUS,보건사 꼼꼼함,Vet tech focus

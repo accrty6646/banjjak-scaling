@@ -1,7 +1,7 @@
 {
   "day_length_sec": 15,
   "level": "easy",
-  "coin_per_work": 20.0,
+  "coin_per_work": 10.0,
   "tooth_bonus": 2,
   "patient_bonus": 5,
   "crit_multiplier": 2,
@@ -42,20 +42,6 @@
       "requires": {
         "id": "scaler",
         "level": 1
-      }
-    },
-    {
-      "id": "tool",
-      "name_key": "UPG_TOOL",
-      "desc_key": "UPG_TOOL_DESC",
-      "base_cost": 600,
-      "growth": 16,
-      "effect": 1,
-      "max_level": 4,
-      "group": "tool",
-      "requires": {
-        "id": "range",
-        "level": 2
       }
     },
     {
@@ -121,20 +107,6 @@
         "level": 1
       },
       "max_level": 10
-    },
-    {
-      "id": "helper_tool",
-      "name_key": "UPG_HELPER_TOOL",
-      "desc_key": "UPG_HELPER_TOOL_DESC",
-      "base_cost": 2000,
-      "growth": 16,
-      "effect": 1,
-      "group": "staff",
-      "requires": {
-        "id": "helper_range",
-        "level": 2
-      },
-      "max_level": 4
     },
     {
       "id": "softener",
@@ -327,7 +299,6 @@
       "name": "말랑한 플라크",
       "work": 0.5,
       "reward": 1,
-      "tool": 0,
       "colors": [
         [
           "f4ecc8",
@@ -353,7 +324,6 @@
       "name": "노란 치석",
       "work": 1.0,
       "reward": 2,
-      "tool": 0,
       "colors": [
         [
           "f0d35a",
@@ -379,7 +349,6 @@
       "name": "갈색 착색 치석",
       "work": 2.0,
       "reward": 5,
-      "tool": 1,
       "colors": [
         [
           "b07a44",
@@ -405,7 +374,6 @@
       "name": "잇몸 아래 치석",
       "work": 4.0,
       "reward": 12,
-      "tool": 2,
       "colors": [
         [
           "8a8a5a",
@@ -431,7 +399,6 @@
       "name": "빙하기 얼음 치석",
       "work": 8.0,
       "reward": 30,
-      "tool": 2,
       "colors": [
         [
           "8fd0ea",
@@ -457,7 +424,6 @@
       "name": "화석 치석",
       "work": 16.0,
       "reward": 80,
-      "tool": 3,
       "colors": [
         [
           "bdb6a6",
@@ -567,8 +533,8 @@
     }
   ],
   "prestige": {
-    "min_total": 300000000,
-    "divisor": 5000000,
+    "min_total": 700000000,
+    "divisor": 8000000,
     "islands": [
       "충치섬",
       "임플란트섬",
@@ -599,7 +565,7 @@
     {
       "id": "handy",
       "name": "손에 익은 도구",
-      "desc": "시작 도구가 한 단계 위 (소닉부터)",
+      "desc": "긁는 힘 Lv.6(소닉 스케일러)로 시작",
       "base_cost": 5,
       "growth": 1,
       "effect": 1,
@@ -652,11 +618,19 @@
   "coin_expire_sec": 8,
   "unlock_tiers": [
     0,
-    100,
-    1200,
-    10000,
-    60000,
-    300000
+    800,
+    7000,
+    50000,
+    250000,
+    1000000
   ],
-  "tartar_unit": 10
+  "tartar_unit": 10,
+  "tool_power_levels": [
+    0,
+    6,
+    12,
+    22,
+    32,
+    40
+  ]
 }
