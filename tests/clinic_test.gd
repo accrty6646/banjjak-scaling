@@ -190,8 +190,8 @@ func _run() -> void:
 	# 치석·동물 해금 (누적 수익)
 	gs.tartar_run = 0.0
 	_check(gs.max_stage() == 1 and gs.unlocked_animals().size() == 2, "start unlocks")
-	gs.tartar_run = 700.0
-	_check(gs.max_stage() == 3 and gs.unlocked_animals().has("senior") and not gs.unlocked_animals().has("wolf"), "unlocks at 700")
+	gs.tartar_run = 1500.0
+	_check(gs.max_stage() == 3 and gs.unlocked_animals().has("senior") and not gs.unlocked_animals().has("wolf"), "unlocks at 1500")
 	gs.levels["power"] = 0
 	_check(g.stage_penalty(3) < g.stage_penalty(2), "harder stage slower")
 	gs.levels["tool"] = 1
@@ -212,7 +212,7 @@ func _run() -> void:
 	g._update_units(0.1)
 	_check(g.today_earned > earned2 and g.units[0].done < 0.01, "unit patient finished and paid")
 	# 새로 병원 열기
-	gs.run_total = 5000000.0
+	gs.run_total = 400000000.0
 	gs.coins = 5
 	_check(gs.can_prestige() and gs.prestige_reward() >= 5, "prestige ready reward=%d" % gs.prestige_reward())
 	main.open_new_clinic()
