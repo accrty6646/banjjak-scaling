@@ -13,7 +13,7 @@ from scipy import ndimage as ndi
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 원본 → 게임 배율. 노령견 0.133 (걷기 폭 약 30px), 허스키 걷기 폭 약 46px
-SCALE = {"wolf": 0.19, "panda": 0.2, "dino": 0.2}
+SCALE = {"wolf": 0.19, "panda": 0.2, "dino": 0.2, "mammoth": 0.2, "sabertooth": 0.21}
 
 
 def shrink(c, k):
@@ -34,6 +34,13 @@ def shrink(c, k):
             out[yy, xx, :3] = op[(q == kk).all(1)][:, :3].mean(0)
             out[yy, xx, 3] = 255
     return out
+
+
+def clean_pink(img):
+    """원본에 섞여 있는 분홍(자홍 번짐) 점을 투명으로. 갈색, 주황 털은 파랑이 초록보다 작아서 남음"""
+    r, g, b = (img[..., i].astype(int) for i in range(3))
+    img[(img[..., 3] > 0) & (b > g + 25) & (r > 110), 3] = 0
+    return img
 
 
 def trim(img):
@@ -63,8 +70,8 @@ def cut(name):
     walk = sorted([s for s in boxes if (s[0].start + s[0].stop) / 2 >= mid], key=lambda s: s[1].start)
     assert len(sit) == 1 and len(walk) == 8, (name, len(sit), len(walk))
     k = SCALE.get(name, 0.18)
-    sit_img = trim(shrink(a[sit[0]], k))
-    frames = [trim(shrink(a[s], k)) for s in walk]
+    sit_img = trim(clean_pink(shrink(a[sit[0]], k)))
+    frames = [trim(clean_pink(shrink(a[s], k))) for s in walk]
     ws = (max(f.shape[1] for f in frames) + 2, max(f.shape[0] for f in frames) + 1)
     out = os.path.join(ROOT, "assets", "sprites")
     Image.fromarray(place(sit_img, (sit_img.shape[1] + 2, sit_img.shape[0] + 1)), "RGBA").save(os.path.join(out, "%s_pose_sit.png" % name))
@@ -74,5 +81,5 @@ def cut(name):
 
 
 if __name__ == "__main__":
-    for nm in sys.argv[1:] or ["wolf", "panda", "dino"]:
+    for nm in sys.argv[1:] or ["wolf", "panda", "mammoth", "sabertooth", "dino"]:
         cut(nm)
