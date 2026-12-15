@@ -13,8 +13,10 @@ signal coins_earned(amount: int)
 signal patient_finished
 signal day_finished
 
-const SPECIES := ["puppy", "cat", "husky", "senior", "wolf", "panda", "dino"]
-const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키", "senior": "노령견", "wolf": "늑대", "panda": "판다", "dino": "공룡"}
+const SPECIES := ["puppy", "cat", "husky", "senior", "wolf", "panda", "mammoth", "sabertooth", "dino"]
+const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키", "senior": "노령견", "wolf": "늑대", "panda": "판다", "mammoth": "매머드", "sabertooth": "검치호랑이", "dino": "공룡"}
+## 아직 그림이 없는 동물은 비슷한 동물 그림을 임시로 씀
+const SPRITE_FALLBACK := {"mammoth": "panda", "sabertooth": "wolf"}
 const STRIP_Y := 346.0                 # 아래 대기실 바닥선
 const BENCH_POS := Vector2(80, 338)    # 대기 의자 가운데 아래
 const WALK_SPEED := 70.0
@@ -95,9 +97,10 @@ var _auto_cell := Vector2i(-1, -1)
 func _ready() -> void:
 	super._ready()
 	for sp in SPECIES:
-		_tex["sit_" + sp] = load("res://assets/sprites/%s_pose_sit.png" % sp)
+		var src := sprite_for(sp)
+		_tex["sit_" + sp] = load("res://assets/sprites/%s_pose_sit.png" % src)
 		for i in WALK_FRAMES:
-			_try_load("walk_%s_%d" % [sp, i + 1], "res://assets/sprites/%s_walk_side_%d.png" % [sp, i + 1])
+			_try_load("walk_%s_%d" % [sp, i + 1], "res://assets/sprites/%s_walk_side_%d.png" % [src, i + 1])
 	_try_load("bench", "res://assets/props/waiting_bench.png")
 	for i in 4:
 		_try_load("coin_%d" % (i + 1), "res://assets/ui/coin_%d.png" % (i + 1))
@@ -137,9 +140,16 @@ func start_day() -> void:
 
 
 ## 동물별 입 그림이 있으면 그걸 쓰고, 아직 없으면 개 입을 씀
-static func mouth_for(animal: String) -> String:
-	if ResourceLoader.exists("res://assets/scaling/mouth_%s_base.png" % animal):
+static func sprite_for(animal: String) -> String:
+	if ResourceLoader.exists("res://assets/sprites/%s_pose_sit.png" % animal):
 		return animal
+	return String(SPRITE_FALLBACK.get(animal, "puppy"))
+
+
+static func mouth_for(animal: String) -> String:
+	for a in [animal, String(SPRITE_FALLBACK.get(animal, "dog"))]:
+		if ResourceLoader.exists("res://assets/scaling/mouth_%s_base.png" % a):
+			return a
 	return "dog"
 
 
@@ -184,6 +194,79 @@ func _scrape_radius(tip: Dictionary) -> float:
 
 func _kind_colors() -> Array:
 	return _stage_colors if _stage_colors.size() == 3 else KIND_COLORS
+
+
+## 치석 단계마다 색만이 아니라 무늬도 다르게 그림 (data/balance.json tartar_stages 의 colors 가 단단함별 3색)
+##   1 말랑한 플라크: 반투명하고 매끈, 밝은 점만   2 노란 치석: 오톨도톨 구멍 난 딱지
+##   3 갈색 착색 치석: 물결 줄무늬 얼룩            4 잇몸 아래 치석: 어두운 얼룩 + 빨간 피 점
+##   5 빙하기 얼음 치석: 대각선 결정면과 금        6 화석 치석: 모래 돌 + 암모나이트 화석 무늬
+func _paint_cell(img: Image, c: Vector2i, kind: int, strength: float, rng: RandomNumberGenerator = null) -> void:
+	if strength <= 0.0 or _stage_colors.size() != 3:
+		super._paint_cell(img, c, kind, strength, rng)
+		return
+	var cols: Array = _stage_colors[kind]
+	for y in CELL:
+		for x in CELL:
+			var p := c * CELL + Vector2i(x, y)
+			if p.x >= _mw or p.y >= _mh:
+				continue
+			var col := tartar_pixel(patient_stage, p, cols)
+			col.a = (0.55 + 0.3 * strength) if patient_stage == 1 else (0.78 + 0.22 * strength)
+			img.set_pixel(p.x, p.y, col)
+
+
+static func _hash01(x: int, y: int) -> float:
+	var n := (x * 374761393 + y * 668265263) & 0x7fffffff
+	n = ((n ^ (n >> 13)) * 1274126177) & 0x7fffffff
+	return float((n ^ (n >> 16)) & 0xffff) / 65535.0
+
+
+static func tartar_pixel(stage: int, p: Vector2i, cols: Array) -> Color:
+	var base: Color = cols[0]
+	var dark: Color = cols[1]
+	var light: Color = cols[2]
+	var r := _hash01(p.x, p.y)
+	match stage:
+		1:
+			return light if r < 0.1 else base
+		2:
+			var g := Vector2i(p.x / 4, p.y / 4)
+			var lp := p - g * 4
+			var rg := _hash01(g.x, g.y)
+			if rg < 0.55 and lp == Vector2i(1 + int(rg * 4.0) % 2, 2):
+				return dark.darkened(0.35)
+			if lp.x == 0 and lp.y == 0:
+				return light
+			return dark if r < 0.15 else base
+		3:
+			var band := posmod(p.y + int(round(1.5 * sin(p.x * 0.45))), 4)
+			if band == 0:
+				return dark
+			if r < 0.05:
+				return dark.darkened(0.3)
+			return light if band == 2 and r < 0.3 else base
+		4:
+			if r < 0.06:
+				return Color("c8323c")
+			var m := _hash01(p.x / 3, p.y / 3)
+			return dark if m < 0.4 else (light if m > 0.85 else base)
+		5:
+			if posmod(p.x + p.y, 6) == 0:
+				return light
+			if posmod(p.x - 2 * p.y, 11) == 0:
+				return dark.darkened(0.35)
+			return dark if posmod(p.x + p.y, 6) >= 4 else base
+		6:
+			var g6 := Vector2i(p.x / 7, p.y / 7)
+			if _hash01(g6.x + 31, g6.y + 17) < 0.3:
+				var d := Vector2(p - g6 * 7) - Vector2(3, 3)
+				var dist := d.length()
+				var ang := atan2(d.y, d.x)
+				var spiral := posmod(int(round(dist * 1.6 + ang * 0.9)), 3)
+				if dist <= 3.3:
+					return dark.darkened(0.3) if spiral == 0 else light
+			return dark if r < 0.2 else (light if r > 0.92 else base)
+	return base
 
 
 ## 해금된 동물 중 무작위

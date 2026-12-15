@@ -141,7 +141,10 @@ func _run() -> void:
 	main.cheat._next_tier()
 	main.cheat._next_tier()
 	_check(gs.unlocked_animals().has("wolf") and gs.unlocked_animals().has("panda") and gs.max_stage() == 4, "tier4 wolf panda")
-	_check(gs.next_unlock().animals == ["dino"], "next unlock dino")
+	_check(gs.next_unlock().animals == ["mammoth", "sabertooth"], "next unlock mammoth sabertooth")
+	main.cheat._next_tier()
+	_check(gs.next_unlock().animals == ["dino"] and gs.max_stage() == 5, "next unlock dino")
+	_check(g.mouth_for("sabertooth") == "wolf" and g.sprite_for("mammoth") == "panda" and g.sprite_for("wolf") == "wolf", "fallback art")
 	gs.tartar_run = 0.0
 	main.cheat._pick_species("panda")
 	_check(g.species == "panda" and g._level["teeth"] == 9, "panda patient")

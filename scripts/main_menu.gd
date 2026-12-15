@@ -193,7 +193,7 @@ func _show_gallery() -> void:
 		var id := String(a.id)
 		var seen := GameState.seen_animals.has(id)
 		var cell := VBoxContainer.new()
-		var path := "res://assets/sprites/%s_pose_sit.png" % id
+		var path := "res://assets/sprites/%s_pose_sit.png" % ClinicScaling.sprite_for(id)
 		var pic := TextureRect.new()
 		if ResourceLoader.exists(path):
 			pic.texture = load(path)
