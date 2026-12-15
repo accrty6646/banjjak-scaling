@@ -1,5 +1,5 @@
 """진행 흐름 확인용 경제 시뮬레이션 (임시 모델). 실행: python3 tools/sim_progress.py [플레이어 속도, 기본 0.2]
-  플레이어 깎는 양(작업량/초) = 속도 P × 긁는 속도 배율 × (힘/단단함)² × (범위/6)²
+  플레이어 깎는 양(작업량/초) = 속도 P × 긁는 속도 배율(1+효과)^레벨 × 힘 조건(힘≥단단함이면 1, 아니면 weak_eff×(힘/단단함)²) × (범위/6)²
   정산마다 도구 교체 > 병원 확장 > 유닛 > 가장 싼 것 순으로 삼 (잠긴 항목은 못 삼)."""
 import json, math, random, sys, os
 b = json.load(open(os.environ.get('BALANCE') or os.path.join(os.path.dirname(__file__), '..', 'data', 'balance.json')))
@@ -16,17 +16,18 @@ def locked(i):
     r = U[i].get('requires'); return bool(r) and lv[r['id']] < r['level']
 def maxed(i):
     if i == 'unit': return lv[i] >= lv['hospital']
+    if i == 'helper': return lv[i] >= min(10, 2 * (1 + lv['unit']))
     return 'max_level' in U[i] and lv[i] >= U[i]['max_level']
 TPL = b['tool_power_levels']
 tool = lambda: max(i for i, n in enumerate(TPL) if lv['power'] >= n)
-mult = lambda: b['base_scrape_mult'] * (1 + lv['scaler'] * U['scaler']['effect']) * b['tool_speed'] ** tool()
+mult = lambda: b['base_scrape_mult'] * (1 + U['scaler']['effect']) ** lv['scaler']
 power = lambda: b['base_power'] + lv['power'] * U['power']['effect'] + tool() * b['tool_power']
 radius = lambda: b['base_radius'] + lv['range'] * U['range']['effect'] + tool() * b['tool_radius']
 area = lambda: min(2.0, (radius() / 6.0) ** 2)
-eff = lambda st: min(1.5, (power() / ST[st]['hardness']) ** 2)
+eff = lambda st: 1.0 if power() >= ST[st]['hardness'] * 0.9999 else b['weak_eff'] * (power() / ST[st]['hardness']) ** 2
 hspeed = lambda: b['helper_speed'] * (1 + lv['training'] * U['training']['effect'])
 focus = lambda: min(1.0, 0.3 + lv['focus'] * U['focus']['effect'])
-helper = lambda: lv['helper'] * hspeed() * (0.4 + 0.6 * focus())
+helper = lambda: min(2, lv['helper']) * hspeed() * (0.4 + 0.6 * focus())   # 본 의자에는 2명까지
 NEED = b['unlock_tiers']
 tartar = 0.0
 tier = lambda: max(i + 1 for i, n in enumerate(NEED) if tartar * b['tartar_unit'] >= n)
@@ -42,6 +43,8 @@ LIMIT = float(sys.argv[2]) if len(sys.argv) > 2 else 120
 lasttool = 0
 LEASE = b.get('lease')
 lease_no, lease_d0, term_earned, rent = 1, 1, 0, 0
+UNIT_EFF = float(os.environ.get('UNIT_EFF', 1.0))
+RESERVE = os.environ.get('RESERVE', '1') == '1'   # 1: 임대료를 남겨 두고 삼, 0: 다 써 버림
 while t < 60 * LIMIT:
     day += 1
     L = b['day_length_sec'] + lv['hours'] * U['hours']['effect']
@@ -57,10 +60,11 @@ while t < 60 * LIMIT:
         dt += T
         tartar += work * frac
     for i in range(lv['unit']):
-        if lv['helper'] <= 0: break
+        nh = max(0, min(2, lv['helper'] - 2 * (i + 1)))
+        if nh <= 0: continue
         a = random.choice(animals()); st = stage()
         work = 2 * a['teeth'] * ST[st]['work'] * a['work']
-        r = lv['helper'] * hspeed() * 0.35 * (0.5 + 0.5 * focus()) * eff(st) * area()
+        r = nh * hspeed() * UNIT_EFF * (0.5 + 0.5 * focus()) * eff(st) * area()
         earned += L * r / work * (work * b['coin_per_work'] + a['teeth'] * 4 + 5) * pmult(a, st)
         tartar += L * r
     if day == 1: ev('day1 earned %d' % earned)
@@ -74,12 +78,12 @@ while t < 60 * LIMIT:
                 print('EVICTED day %d t=%.1f lease %d rent %d coins %d golden %d tier %d' % (day, t / 60, lease_no, rent, coins, int(math.sqrt(run / b['prestige']['divisor'])), tier()))
                 break
             coins -= rent; lease_no += 1; lease_d0 = day + 1
-            R = LEASE['rates']; rent = math.ceil(term_earned * R[min(lease_no - 1, len(R) - 1)]); term_earned = 0
+            R = LEASE['rates']; rent = math.ceil(earned * R[min(lease_no - 1, len(R) - 1)]); term_earned = 0
             ev('lease %d rent %d' % (lease_no, rent))
     ev('tier%d' % tier()); ev('T%d pw%d' % (tier(), lv['power'])); ev('run %d @%.0f' % (run, t/60)) if day % 2 == 0 else None
     if run >= 7e8: ev('PRESTIGE ready (golden %d)' % int(math.sqrt(run / b['prestige']['divisor'])))
     while True:
-        opts = [i for i in U if not locked(i) and not maxed(i) and cost(i) <= coins - (rent if LEASE else 0)]
+        opts = [i for i in U if not locked(i) and not maxed(i) and cost(i) <= coins - (rent if LEASE and RESERVE else 0)]
         if not opts: break
         pr = [i for i in ('hospital', 'unit') if i in opts]
         pick = pr[0] if pr else min(opts, key=cost)

@@ -30,6 +30,7 @@ var lease_no: int = 1
 var lease_day0: int = 1
 var term_earned: float = 0.0
 var rent_due: int = 0
+var last_day_earned: float = 0.0          # 어제(마지막 정산한 날) 번 코인: 계약할 때 임대료 기준
 ## 설정 (user://settings.json, 저장과 따로)
 const SETTINGS_PATH := "user://settings.json"
 var settings := {"volume": 0.8, "fullscreen": false}
@@ -122,6 +123,8 @@ func is_maxed(id: String) -> bool:
 	var u := get_upgrade(id)
 	if id == "unit":
 		return level(id) >= level("hospital")       # 유닛은 병원 자리 수까지만
+	if id == "helper":
+		return level(id) >= helper_cap()            # 보건사는 입 하나당 2명, 전체 10명까지
 	return u.has("max_level") and level(id) >= int(u.max_level)
 
 
@@ -140,9 +143,19 @@ func buy(id: String) -> bool:
 
 
 ## 긁는 속도 배율: 기본 × (1 + 속도 레벨 × 0.15) × 도구 단계마다 ×1.5
+## 긁는 속도 배율: 기본 × (1 + 효과)^레벨. 같은 시간에 깎이는 치석 양만 정함 (긁는 힘과 겹치지 않음)
 func scrape_mult() -> float:
-	return float(balance.get("base_scrape_mult", 1.0)) * (1.0 + level("scaler") * float(get_upgrade("scaler").get("effect", 0.15))) \
-			* pow(float(balance.get("tool_speed", 1.5)), tool_tier())
+	return float(balance.get("base_scrape_mult", 1.0)) * scrape_speed_at(level("scaler"))
+
+
+## 긁는 속도 레벨 lv 일 때 기본 대비 배율 (업그레이드 창 "×1.52 → ×1.75" 표시용)
+func scrape_speed_at(lv: int) -> float:
+	return pow(1.0 + upg_effect("scaler"), lv)
+
+
+## 눈에 보이는 빠르기 (1 ~ 3): 부스러기·타격·소리 간격을 이만큼 빠르게. 레벨 0 은 1, 약 28 레벨에 3
+func speed_fx() -> float:
+	return minf(3.0, 1.0 + level("scaler") * 0.07)
 
 
 ## 긁는 동작(손동작, 떨림)의 빠르기: 긁는 속도 레벨 0 에서 0.6배, 30 레벨에서 2.5배까지 점점 빨라짐
@@ -163,10 +176,29 @@ func scrape_radius() -> float:
 			+ tool_tier() * float(balance.get("tool_radius", 1.5))
 
 
-## 힘 ÷ 단단함 의 제곱 (최대 1.5). 힘이 단단함의 절반이면 1/4 속도. pw 를 안 주면 원장님 힘
+## 긁는 힘은 "깎을 수 있는 조건": 힘이 단단함 이상이면 제 속도(1), 모자라면 weak_eff × (힘/단단함)² 로 거의 안 깎임.
+## 넘은 뒤 추가 보너스는 없음 (빨리 깎는 건 긁는 속도 몫). pw 를 안 주면 원장님 힘
 func hardness_eff(stage: int, pw := -1.0) -> float:
-	var h := float(stage_info(stage).get("hardness", 1.0)) * maxf(0.2, 1.0 - level("softener") * upg_effect("softener"))
-	return minf(1.5, pow((power() if pw < 0.0 else pw) / maxf(0.1, h), 2.0))
+	var p := power() if pw < 0.0 else pw
+	var h := stage_hardness(stage)
+	if p >= h - 0.0001:
+		return 1.0
+	return float(balance.get("weak_eff", 0.3)) * pow(p / maxf(0.1, h), 2.0)
+
+
+## 치석 단계의 단단함 (단단함 낮추기 업그레이드 반영)
+func stage_hardness(stage: int) -> float:
+	return float(stage_info(stage).get("hardness", 1.0)) * maxf(0.2, 1.0 - level("softener") * upg_effect("softener"))
+
+
+## 지금 힘으로 제 속도로 깎을 수 있는 가장 높은 치석 단계 (없으면 0)
+func max_clean_stage(pw := -1.0) -> int:
+	var p := power() if pw < 0.0 else pw
+	var best := 0
+	for st in balance.get("tartar_stages", []):
+		if p >= stage_hardness(int(st.id)) - 0.0001:
+			best = maxi(best, int(st.id))
+	return best
 
 
 func upg_effect(id: String) -> float:
@@ -280,10 +312,28 @@ func helper_count() -> int:
 	return level("helper")
 
 
-## 동물보건사 한 명이 긁는 속도 (사람 손 기준 1.0). 보건사 속도 업그레이드로 +25%씩
+## 입(진료 의자) 하나에 일하는 보건사 수 상한, 전체 상한
+const HELPERS_PER_MOUTH := 2
+const HELPERS_MAX := 10
+
+## 지금 병원에 둘 수 있는 보건사 수: 입 하나당 2명, 전체 10명까지
+func helper_cap() -> int:
+	return mini(HELPERS_MAX, HELPERS_PER_MOUTH * unit_count())
+
+
+## 본 진료 의자에서 일하는 보건사 (앞에서부터 2명)
+func helpers_main() -> int:
+	return mini(HELPERS_PER_MOUTH, helper_count())
+
+
+## 옆 유닛 i(0부터)에서 일하는 보건사 수: 본 의자 2명 다음부터 유닛마다 2명씩 배치
+func helpers_at_unit(i: int) -> int:
+	return clampi(helper_count() - HELPERS_PER_MOUTH * (i + 1), 0, HELPERS_PER_MOUTH)
+
+
+## 동물보건사 한 명이 긁는 속도 (사람 손 기준 1.0). 보건사 속도 업그레이드로 +25%씩 (도구 단계는 속도와 무관: 힘·범위만)
 func helper_speed() -> float:
-	return float(balance.get("helper_speed", 0.3)) * (1.0 + level("training") * float(get_upgrade("training").get("effect", 0.25))) \
-			* pow(float(balance.get("tool_speed", 1.5)), helper_tool_tier())
+	return float(balance.get("helper_speed", 0.3)) * (1.0 + level("training") * float(get_upgrade("training").get("effect", 0.25)))
 
 
 ## 동물보건사 이동 속도 (px/초)
@@ -299,6 +349,7 @@ func helper_focus() -> float:
 func settle_day(earned: int) -> void:
 	days_total += 1
 	term_earned += earned
+	last_day_earned = earned
 	coins += earned
 	run_total += earned
 	lifetime_total += earned
@@ -489,11 +540,11 @@ func can_pay_rent() -> bool:
 	return coins >= rent_due
 
 
-## 다음 계약 임대료 = 이번 계약 동안 번 코인 × 계약 차례별 비율 (첫 계약은 개원 기념 무료)
+## 다음 계약 임대료 = 계약하는 날 하루 번 코인 × 계약 차례별 배수 (1.5배에서 2배까지 올라감. 첫 계약은 개원 기념 무료)
 func next_rent() -> int:
 	var rates: Array = balance.get("lease", {}).get("rates", [0])
 	var r := float(rates[mini(lease_no, rates.size() - 1)])
-	return int(ceil(term_earned * r))
+	return int(ceil(last_day_earned * r))
 
 
 ## 임대료를 내고 계약 연장 (만료일 정산 뒤에 부름)
@@ -544,6 +595,7 @@ func _reset_lease() -> void:
 	lease_day0 = 1
 	term_earned = 0.0
 	rent_due = 0
+	last_day_earned = 0.0
 
 
 func start_next_day() -> void:
@@ -556,7 +608,7 @@ func save_game() -> void:
 			"golden": golden, "perm_levels": perm_levels, "prestige_count": prestige_count,
 			"seen_animals": seen_animals, "seen_stages": seen_stages, "tartar_run": tartar_run,
 			"tartar_total": tartar_total, "patients_total": patients_total, "days_total": days_total,
-			"lease_no": lease_no, "lease_day0": lease_day0, "term_earned": term_earned, "rent_due": rent_due}
+			"lease_no": lease_no, "lease_day0": lease_day0, "term_earned": term_earned, "rent_due": rent_due, "last_day_earned": last_day_earned}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -587,6 +639,7 @@ func load_game() -> void:
 	lease_day0 = int(parsed.get("lease_day0", 1))
 	term_earned = float(parsed.get("term_earned", 0.0))
 	rent_due = int(parsed.get("rent_due", 0))
+	last_day_earned = float(parsed.get("last_day_earned", 0.0))
 	seen_stages = []
 	for st in parsed.get("seen_stages", []):
 		seen_stages.append(int(st))

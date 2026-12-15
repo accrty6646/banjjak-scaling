@@ -25,7 +25,7 @@ const GROUP_DIRS := {"tool": Vector2(-1.0, -0.75), "staff": Vector2(1.0, -0.75),
 const STEP := 66.0                 # 부모에서 자식까지 거리 (노드는 아이콘만이라 촘촘하게)
 const ZOOM_MIN := 0.4
 const ZOOM_MAX := 2.2
-const DETAIL_AREA := Rect2(4, 68, 596, 270)   # 설명 창이 들어갈 자리 (위 요약 창, 오른쪽 확대 버튼 피함)
+const DETAIL_AREA := Rect2(4, 96, 596, 242)   # 설명 창이 들어갈 자리 (위 요약 창, 오른쪽 확대 버튼 피함)
 
 var zoom := 0.85
 var pan := Vector2.ZERO            # 화면 가운데 기준 이동량
@@ -361,17 +361,44 @@ func _refresh_detail() -> void:
 static func desc_text(id: String) -> String:
 	var u := GameState.get_upgrade(id)
 	var text := TranslationServer.translate(u.desc_key)
+	if id == "scaler":
+		# 지금 배율과 다음 레벨 배율을 숫자로 보여 줌
+		var lv := GameState.level(id)
+		text += "\n지금 ×%s → 다음 ×%s" % [_mult_str(GameState.scrape_speed_at(lv)), _mult_str(GameState.scrape_speed_at(lv + 1))]
 	if id == "power" or id == "helper_power":
+		# 긁는 힘 = 깎을 수 있는 치석 단계 조건. 지금 어디까지 깎이는지, 다음 단계엔 얼마가 필요한지
+		var pw := GameState.power() if id == "power" else GameState.helper_power()
+		var ok := GameState.max_clean_stage(pw)
+		var line := "\n지금 힘 %s" % _num1(pw)
+		if ok > 0:
+			line += " · %d단계 %s까지 깎임" % [ok, String(GameState.stage_info(ok).get("name", ""))]
+		var stages: Array = GameState.balance.get("tartar_stages", [])
+		if ok < stages.size():
+			line += " · 다음 단계는 힘 %s 필요" % _num1(GameState.stage_hardness(ok + 1))
+		text += line
 		# 긁는 힘이 정해진 레벨에 닿으면 도구가 저절로 바뀜: 다음 도구를 미리 알려 줌
 		var nxt := GameState.next_tool_level(GameState.level(id))
 		if nxt > 0:
 			text = TranslationServer.translate("UPG_POWER_NEXT") % [text, nxt, TranslationServer.translate("TOOL_%d" % (GameState.tool_tier_at(nxt)))]
+	elif id == "helper":
+		# 입 하나당 2명, 전체 10명: 자리가 다 차면 유닛을 늘려야 함
+		text += "\n지금 %d / %d명 (의자 하나에 2명, 최대 %d명)" % [GameState.helper_count(), GameState.helper_cap(), GameState.HELPERS_MAX]
+		if GameState.is_maxed(id) and GameState.helper_count() < GameState.HELPERS_MAX:
+			text += "\n치과 유닛을 늘리면 더 고용할 수 있어요"
 	elif id == "hospital":
 		var hs: Array = GameState.balance.get("hospitals", [])
 		text = "최대" if GameState.is_maxed(id) else text % hs[mini(GameState.hospital_stage() + 1, hs.size() - 1)].name
 	elif id == "unit" and GameState.is_maxed(id) and GameState.level("unit") < 3:
 		text = "병원을 확장하면 자리가 생겨요"
 	return text
+
+
+static func _mult_str(v: float) -> String:
+	return "%.2f" % v if v < 10.0 else ("%.1f" % v if v < 100.0 else str(int(v)))
+
+
+static func _num1(v: float) -> String:
+	return str(int(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v
 
 
 # --- 꾸밈 ------------------------------------------------------------------------

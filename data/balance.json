@@ -5,7 +5,7 @@
   "tooth_bonus": 2,
   "patient_bonus": 5,
   "crit_multiplier": 2,
-  "helper_speed": 0.3,
+  "helper_speed": 0.6,
   "next_patient_delay_sec": 1.2,
   "upgrades": [
     {
@@ -291,7 +291,8 @@
       }
     }
   ],
-  "base_scrape_mult": 2.0,
+  "base_scrape_mult": 3.0,
+  "weak_eff": 0.3,
   "min_patient_delay_sec": 0.2,
   "tartar_stages": [
     {
@@ -316,7 +317,7 @@
           "f4e8c0"
         ]
       ],
-      "hardness": 2,
+      "hardness": 1,
       "tier": 1
     },
     {
@@ -532,7 +533,7 @@
       "mult": 3.0
     }
   ],
-  "lease": {"days": 7, "rates": [0, 0.1, 0.15, 0.25, 0.4, 0.7, 1.5, 4, 10, 30]},
+  "lease": {"days": 7, "rates": [0, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0]},
   "prestige": {
     "divisor": 8000000,
     "islands": [
@@ -612,7 +613,6 @@
   "base_radius": 3.0,
   "tool_power": 2.5,
   "tool_radius": 1.5,
-  "tool_speed": 1.5,
   "helper_move": 40,
   "pickup_radius": 10,
   "coin_expire_sec": 8,

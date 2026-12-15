@@ -12,7 +12,7 @@ SETTLE_NEXT,다음 날 진료 시작,Start next day
 HINT_SCRUB,마우스 왼쪽 버튼을 누른 채 움직여 치석을 문질러요,Hold the left mouse button and move to scrub off tartar
 HINT_FLIP,Q 또는 오른쪽 클릭: 반대쪽 면,Q or right click: other side
 UPG_SCALER,긁는 속도,Scraping speed
-UPG_SCALER_DESC,긁는 속도 +15%,Scraping speed +15%
+UPG_SCALER_DESC,같은 시간에 깎는 양 ×1.15 (레벨마다 곱해짐),Tartar removed per second ×1.15 (stacks)
 UPG_TIP,꼼꼼한 마무리,Careful finish
 UPG_TIP_DESC,이빨 보너스 2배 확률 +2%,Double tooth bonus chance +2%
 UPG_TOOL,도구 교체,Upgrade tool
@@ -40,9 +40,9 @@ UPG_BUY,%s 코인,%s coins
 UPG_HOSPITAL,병원 확장,Expand clinic
 UPG_HOSPITAL_DESC,수입 배율 상승 · 유닛 자리 +1 · 다음: %s,Income up · +1 unit slot · Next: %s
 UPG_UNIT,치과 유닛 추가,Add dental unit
-UPG_UNIT_DESC,동물보건사가 옆 유닛 환자도 치료,Vet techs treat patients on extra units
+UPG_UNIT_DESC,옆 유닛 의자 +1 (보건사 2명 더 둘 자리),+1 extra unit (room for 2 more vet techs)
 UPG_POWER,긁는 힘,Scraping power
-UPG_POWER_DESC,단단한 치석도 잘 깎임 (힘 +0.25),Hard tartar comes off easier (+0.25)
+UPG_POWER_DESC,더 단단한 치석을 깎을 수 있게 됨 (힘 +0.25),Lets you scrape harder tartar (+0.25)
 UPG_POWER_NEXT,%s · Lv.%d에 새 도구: %s,%s · New tool at Lv.%d: %s
 UPG_RANGE,긁는 범위,Scraping range
 UPG_RANGE_DESC,한 번에 긁는 넓이 증가,Wider scraping area

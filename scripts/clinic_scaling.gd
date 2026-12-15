@@ -60,7 +60,7 @@ var _stage_colors: Array = []
 var units: Array = []
 const UNIT_BOX := Vector2(44, 26)
 const UNIT_POS := Vector2(210, 306)    # 아래 줄 첫 미니 창 왼쪽 위
-const UNIT_HELPER_EFF := 0.35          # 옆 유닛: 화면 밖이라 보건사 효율을 간단히 계산 (돌아다니는 시간 포함)
+const UNIT_HELPER_EFF := 1.0           # 옆 유닛: 그 자리 보건사(최대 2명)가 화면 안 보건사와 같은 효율로 일한다고 간단히 계산
 ## 동물보건사 한 명 = 화면에 계속 보이는 보조 스케일러 하나. {pos(입 그림 좌표), target, has_target, wander_t}
 var helpers: Array = []
 var _walkers: Array = []               # 치료 끝나고 걸어 나가는 동물 {sp, x, t}
@@ -638,9 +638,11 @@ func _update_units(delta: float) -> void:
 		while units.size() < GameState.unit_count() - 1:
 			units.append(_new_unit_patient())
 		units.resize(GameState.unit_count() - 1)
-	var speed := GameState.helper_count() * GameState.helper_speed() * UNIT_HELPER_EFF * (0.5 + 0.5 * GameState.helper_focus())
+	# 유닛마다 그 자리에 배치된 보건사(최대 2명)만 일함 (GameState.helpers_at_unit)
+	var one := GameState.helper_speed() * UNIT_HELPER_EFF * (0.5 + 0.5 * GameState.helper_focus())
 	for i in units.size():
 		var u: Dictionary = units[i]
+		var speed := one * GameState.helpers_at_unit(i)
 		u.pop += delta
 		if not _running and _next_delay < 0.0:
 			continue
@@ -677,18 +679,22 @@ func _draw_units() -> void:
 		var f := clampf(float(u.done) / maxf(0.001, float(u.work)), 0.0, 1.0)
 		_canvas.draw_rect(Rect2(r.position + Vector2(24, 15), Vector2(17, 4)), COL_NAVY)
 		_canvas.draw_rect(Rect2(r.position + Vector2(24, 15), Vector2(17 * f, 4)), COL_MINT)
-		if GameState.helper_count() == 0:
+		var n := GameState.helpers_at_unit(i)
+		if n == 0:
 			_text(r.position + Vector2(2, 24), "보건사 필요", 7, COL_YELLOW)
+		else:
+			_text(r.position + Vector2(2, 24), "보건사 %d명" % n, 7, COL_MINT)
 
 
 ## 동물보건사: 한 명마다 보조 스케일러 하나가 입 안을 돌아다니며 치석을 긁음 (항상 화면에 보임).
 ## 꼼꼼함이 낮으면 엉뚱한 이빨로 가서 잠깐 헤매다 다시 찾음. 속도 업그레이드로 긁기·이동이 빨라짐
 func _update_helpers(delta: float) -> void:
-	while helpers.size() < GameState.helper_count():
+	# 본 진료 의자 입 안에는 2명까지만 (나머지는 옆 유닛에서 일함)
+	while helpers.size() < GameState.helpers_main():
 		var start := Vector2(_mw * (0.3 + 0.4 * randf()), _mh * 0.5) if _mw > 0 else Vector2.ZERO
 		helpers.append({"pos": start, "target": start, "has_target": false, "wander_t": 0.0, "scraping": false})
-	if helpers.size() > GameState.helper_count():
-		helpers.resize(GameState.helper_count())
+	if helpers.size() > GameState.helpers_main():
+		helpers.resize(GameState.helpers_main())
 	var active := _running and _counting <= 0.0 and _flip_t < 0.0
 	for h in helpers:
 		h.scraping = false
@@ -754,8 +760,9 @@ func _draw_game() -> void:
 	_canvas.draw_rect(title_rect, COL_NAVY)
 	_text(BAR_POS + Vector2(31, 17), "%s · %s · %s" % [tr("HUD_TITLE") % GameState.day, SPECIES_NAMES.get(patient, ""),
 			GameState.stage_info(patient_stage).get("name", "")], 9, COL_TEXT, 160.0, HORIZONTAL_ALIGNMENT_CENTER)
-	if stage_penalty(patient_stage) < 0.5 and _running:
-		_text(Vector2(170, 76), "치석이 단단해서 잘 안 깎여요 (긁는 힘이 더 필요)", 9, COL_YELLOW, 300.0, HORIZONTAL_ALIGNMENT_CENTER)
+	if stage_penalty(patient_stage) < 1.0 and _running:
+		_text(Vector2(170, 76), "치석이 너무 단단해서 거의 안 깎여요 (긁는 힘 %s / 필요 %s)" % [_fmt1(GameState.power()), _fmt1(GameState.stage_hardness(patient_stage))],
+				9, COL_YELLOW, 300.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_hud() -> void:
@@ -1005,10 +1012,11 @@ func _update_tool_sound(delta: float) -> void:
 				pick += 1                              # 1~6 중 방금 것만 빼고 무작위
 			_last_scrape = pick
 			Sfx.play("scrape_%d" % pick, -6.0 + randf_range(-1.5, 1.0))
-			for i in 2:
+			for i in 2 + int(GameState.speed_fx() - 0.5):
 				_spawn_bit(_tip, randi_range(0, 2))
 	elif _buzz.playing:
-		var pitch := float(TOOL_PITCH.get(tool, 1.0)) * (1.04 if _on_tartar else 1.0)
+		# 긁는 속도가 오를수록 진동음도 조금 높아짐 (최대 +16%)
+		var pitch := float(TOOL_PITCH.get(tool, 1.0)) * (1.04 if _on_tartar else 1.0) * (1.0 + 0.08 * (GameState.speed_fx() - 1.0))
 		if tool == "sonic":
 			pitch *= 1.0 + 0.06 * sin(_anim * 9.0)       # 웅웅 (느리게 출렁)
 		if TOOL_LOOPS.has(tool):
@@ -1032,6 +1040,9 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 	if not _vibrating or not _running:
 		return
 	var axis := Vector2.RIGHT.rotated(SCALER_ANGLE)
+	# 긁는 속도가 눈에 보이게: 타격·부스러기 간격을 speed_fx 만큼 줄이고, 치석에 닿아 있으면 하얀 속도 불꽃이 튐
+	var fx := GameState.speed_fx()
+	_emit_speed_sparks(delta, fx)
 	match tool:
 		"sonic":
 			# 뒤쪽(손잡이 끝)에서 공기가 새는 김, 치석은 가끔 조금씩 떨어짐
@@ -1040,7 +1051,7 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 				_puff_t = 0.18
 			if _on_tartar and _hit_t <= 0.0:
 				_spawn_bit(_tip, 0)
-				_hit_t = 0.3
+				_hit_t = 0.3 / fx
 		"ultrasonic":
 			# 치석에 닿아 있으면 탁탁 끊어 치는 반동, 링, 부스러기 (화면 흔들림은 피곤해서 뺌)
 			if _on_tartar and _hit_t <= 0.0:
@@ -1050,7 +1061,7 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 				_spawn_bit(_tip, randi_range(0, 2))
 				if randf() < 0.5:
 					_spawn_bit(_tip, randi_range(0, 2))
-				_hit_t = 0.09
+				_hit_t = 0.09 / fx
 		"fossil":
 			# 착암기: 치석에 닿아 있으면 쿵쿵 찍을 때마다 반동, 돌가루, 낮은 타격음
 			if _on_tartar and _hit_t <= 0.0:
@@ -1058,13 +1069,30 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 				Sfx.play("hit_ultra_%d" % randi_range(1, 3), -7.0 + randf_range(-1.5, 0.5))
 				for i in 2:
 					_spawn_bit(_tip, randi_range(1, 2))
-				_hit_t = 0.07
+				_hit_t = 0.07 / fx
 		"laser":
 			# 빔이 치석을 부술 때마다 '퐁' 하고 터짐
 			if _on_tartar and _hit_t <= 0.0:
 				Sfx.play("hit_laser_%d" % randi_range(1, 3), -10.0 + randf_range(-1.5, 0.5))
 				_add_fx("sparkle", 5, _tip, 0.2, 0.5)
-				_hit_t = 0.12
+				_hit_t = 0.12 / fx
+
+
+## 긁는 속도 레벨 표시: 치석에 닿아 있는 동안 팁에서 짧은 하얀·노란 불꽃이 튐. 레벨이 오를수록 많고 멀리 (0레벨은 없음)
+var _spark_acc := 0.0
+func _emit_speed_sparks(delta: float, fx: float) -> void:
+	if not _on_tartar or fx <= 1.01:
+		_spark_acc = 0.0
+		return
+	_spark_acc += delta * 14.0 * (fx - 1.0)
+	while _spark_acc >= 1.0:
+		_spark_acc -= 1.0
+		_drops.append({"pos": _tip, "vel": Vector2.from_angle(randf_range(-PI, 0.0)) * randf_range(40.0, 50.0 + 30.0 * fx),
+				"age": 0.0, "life": randf_range(0.1, 0.2), "col": Color.WHITE if randf() < 0.6 else COL_YELLOW})
+
+
+func _fmt1(v: float) -> String:
+	return str(int(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v
 
 
 ## 물: 수동과 레이저는 물이 없음 (레이저는 대신 분홍 불티), 소닉은 물이 적음
@@ -1081,7 +1109,7 @@ func _emit_water(delta: float, on_tooth: bool) -> void:
 					_drops.append({"pos": _tip, "vel": Vector2(randf_range(-40, 40), randf_range(-60, -10)),
 							"age": 0.0, "life": randf_range(0.2, 0.4), "col": Color("b4b4b0") if randf() < 0.7 else Color("8a8a88")})
 		"laser":
-			_drop_acc += delta * 30.0
+			_drop_acc += delta * 30.0 * GameState.speed_fx()
 			while _drop_acc >= 1.0:
 				_drop_acc -= 1.0
 				if on_tooth and randf() < 0.15:

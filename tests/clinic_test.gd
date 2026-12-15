@@ -68,13 +68,16 @@ func _run() -> void:
 	gs.levels["focus"] = 0
 	# 스케일러 강화 배율
 	gs.levels["scaler"] = 4
-	_check(is_equal_approx(gs.scrape_mult(), 2.0 * 1.6), "scrape_mult=%f" % gs.scrape_mult())
+	_check(is_equal_approx(gs.scrape_mult(), 3.0 * pow(1.15, 4)), "scrape_mult=%f" % gs.scrape_mult())
+	_check(gs.speed_fx() > 1.2 and is_equal_approx(gs.scrape_speed_at(0), 1.0), "speed fx=%f" % gs.speed_fx())
 	# 긁는 힘, 범위, 단단함
 	_check(is_equal_approx(gs.power(), 1.0) and is_equal_approx(gs.scrape_radius(), 3.0), "base power/radius")
-	_check(gs.hardness_eff(1) < 0.3, "start tartar hard eff=%f" % gs.hardness_eff(1))
-	gs.levels["power"] = 4
+	# 긁는 힘 = 조건: 단단함 이상이면 1, 모자라면 거의 안 깎임, 넘어도 보너스 없음
+	_check(is_equal_approx(gs.hardness_eff(1), 1.0) and gs.hardness_eff(2) < 0.1 and gs.max_clean_stage() == 1, "start eff1=%f eff2=%f" % [gs.hardness_eff(1), gs.hardness_eff(2)])
 	gs.levels["range"] = 5
-	_check(is_equal_approx(gs.hardness_eff(1), 1.0) and is_equal_approx(gs.scrape_radius(), 6.0), "power/range up")
+	_check(is_equal_approx(gs.scrape_radius(), 6.0), "range up")
+	gs.levels["power"] = 8
+	_check(is_equal_approx(gs.hardness_eff(2), 1.0) and is_equal_approx(gs.hardness_eff(1), 1.0) and gs.max_clean_stage() == 3, "power up eff2=%f max=%d" % [gs.hardness_eff(2), gs.max_clean_stage()])
 	gs.levels["power"] = 0
 	gs.levels["range"] = 0
 	# 업그레이드 나무: 앞 단계가 있어야 열림
@@ -82,7 +85,7 @@ func _run() -> void:
 	gs.coins = 100000
 	_check(not gs.buy("research"), "locked buy")
 	gs.coins = 0
-	_check(g.helpers.size() == 4, "helper scalers=%d" % g.helpers.size())
+	_check(g.helpers.size() == 2, "main chair helpers (max 2 in one mouth)=%d" % g.helpers.size())
 	# 비버테일 팁 없음
 	g._toggle_tip()
 	_check(g.tip_id == "universal", "tip changed to %s" % g.tip_id)
@@ -94,16 +97,16 @@ func _run() -> void:
 	_check(gs.is_maxed("hours") and not gs.can_buy("hours") and not gs.buy("hours"), "hours max not enforced")
 	gs.coins = 0
 	gs.levels["hours"] = 0
-	# 도구: 긁는 힘 레벨이 tool_power_levels 를 넘으면 저절로 바뀜 (속도 ×1.5, 힘 +2.5씩)
+	# 도구: 긁는 힘 레벨이 tool_power_levels 를 넘으면 저절로 바뀜 (힘 +2.5, 범위 +1.5씩. 속도는 그대로)
 	var m0: float = gs.scrape_mult()
 	gs.levels["power"] = 12
-	_check(gs.tool_tier() == 2 and is_equal_approx(gs.scrape_mult(), m0 * 2.25) and is_equal_approx(gs.power(), 9.0), "tool mult=%f power=%f" % [gs.scrape_mult(), gs.power()])
+	_check(gs.tool_tier() == 2 and is_equal_approx(gs.scrape_mult(), m0) and is_equal_approx(gs.power(), 9.0), "tool mult=%f power=%f" % [gs.scrape_mult(), gs.power()])
 	_check(gs.next_tool_level(12) == 22 and gs.next_tool_level(40) == -1 and gs.tool_tier_at(39) == 4, "next tool level")
 	_check(not gs.get_upgrade("tool").has("id") and not gs.get_upgrade("helper_tool").has("id"), "tool upgrades removed")
 	gs.levels["power"] = 0
 	gs.levels["helper"] = 2
 	gs.levels["training"] = 2
-	_check(is_equal_approx(gs.helper_speed(), 0.45), "helper_speed=%f" % gs.helper_speed())
+	_check(is_equal_approx(gs.helper_speed(), 0.9), "helper_speed=%f" % gs.helper_speed())
 	gs.levels["helper"] = 0
 	gs.levels["training"] = 0
 	gs.levels["waiting"] = 10
@@ -257,7 +260,10 @@ func _run() -> void:
 	# 새 갈래: 치석, 돈, 보건사 장비, 코인 줍기, 화석 발굴기
 	gs.levels["softener"] = 5
 	gs.levels["power"] = 0
-	_check(gs.hardness_eff(1) > 0.4, "softener eff=%f" % gs.hardness_eff(1))
+	var e_soft: float = gs.hardness_eff(2)
+	gs.levels["softener"] = 0
+	_check(e_soft > gs.hardness_eff(2) * 1.5, "softener eff=%f" % e_soft)
+	gs.levels["softener"] = 5
 	gs.levels["softener"] = 0
 	gs.levels["helper_power"] = 6
 	_check(gs.helper_tool_tier() == 1 and gs.helper_power() > gs.power() and gs.helper_radius() > gs.scrape_radius(), "helper tool %f %f %f %f" % [gs.helper_power(), gs.power(), gs.helper_radius(), gs.scrape_radius()])
@@ -300,6 +306,15 @@ func _run() -> void:
 	gs.levels["power"] = 0
 	main._last_tool = 0
 	gs.tartar_run = 0.0
+	# 동물보건사: 의자(입) 하나당 2명, 전체 10명까지. 본 의자에 2명, 나머지는 유닛마다 2명
+	gs.reset_run()
+	gs.levels["helper"] = 2
+	_check(gs.helper_cap() == 2 and gs.is_maxed("helper"), "helper cap 1 chair")
+	gs.levels["hospital"] = 3
+	gs.levels["unit"] = 3
+	gs.levels["helper"] = 5
+	_check(gs.helper_cap() == 8 and not gs.is_maxed("helper") and gs.helpers_main() == 2 and gs.helpers_at_unit(0) == 2 and gs.helpers_at_unit(1) == 1 and gs.helpers_at_unit(2) == 0, "helper split")
+	_check(gs.cost("helper") > gs.get_upgrade("helper").base_cost, "helper cost rises")
 	# 임대 계약: 첫 계약 무료 → 만료일 정산 뒤 연장 카드 → 임대료 내고 연장 / 못 내면 이사
 	gs.reset_run()
 	_check(gs.lease_no == 1 and gs.rent_due == 0 and gs.lease_days_left() == gs.lease_days(), "lease start")
@@ -310,9 +325,9 @@ func _run() -> void:
 	_check(main.card_visible() and main._card_button.text.contains("임대"), "result → lease button")
 	main.press_card()
 	_check(main.card_visible() and gs.can_pay_rent(), "lease card (free first)")
-	gs.term_earned = 1000.0
+	gs.last_day_earned = 1000.0               # 임대료 = 계약하는 날 하루 수입 × 1.5 (두 번째 계약)
 	main.press_card()
-	_check(gs.lease_no == 2 and gs.rent_due == 100 and gs.lease_day0 == gs.lease_days() + 1 and main._map.visible, "renew → rent %d" % gs.rent_due)
+	_check(gs.lease_no == 2 and gs.rent_due == 1500 and gs.lease_day0 == gs.lease_days() + 1 and main._map.visible, "renew → rent %d" % gs.rent_due)
 	gs.day = gs.lease_day0 + gs.lease_days() - 1
 	gs.coins = 10
 	var pc: int = gs.prestige_count

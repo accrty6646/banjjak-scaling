@@ -312,7 +312,7 @@ func _check_tool_unlock() -> void:
 	var t := GameState.tool_tier()
 	if t > _last_tool:
 		var id := String(ClinicScaling.TOOLS[t])
-		show_unlock("새 도구!", [{"tex": game.tool_texture(id), "name": tr("TOOL_%d" % t), "sub": "긁는 힘 Lv.%d 달성 · 힘, 범위, 속도 크게 상승" % GameState.level("power"), "scale": 2.0}])
+		show_unlock("새 도구!", [{"tex": game.tool_texture(id), "name": tr("TOOL_%d" % t), "sub": "긁는 힘 Lv.%d 달성 · 힘, 범위 크게 상승" % GameState.level("power"), "scale": 2.0}])
 	var h := GameState.helper_tool_tier()
 	if h > _last_helper_tool:
 		var hid := String(ClinicScaling.TOOLS[h])
