@@ -72,6 +72,7 @@ var _scrape_sfx_t := 0.0
 var _last_scrape := 0
 var _buzz_streams := {}                # 도구별 작동음
 var _buzz_tool := ""
+var _tool_anim := 0.0                  # 도구 떨림 시계: 긁는 속도 레벨만큼 빨리 감 (GameState.scrape_anim_rate)
 var _manual_t := 0.0                   # 수동: 누른 순간부터 잰 시간 (긁기 박자)
 var _was_pressing := false
 var _stroke_sounded := false          # 수동: 이번 당기기에 긁는 소리를 냈는지
@@ -895,6 +896,8 @@ func current_tool() -> String:
 ## 도구마다 소리: 수동은 진동음 없이 치석에 닿을 때 긁는 소리, 나머지는 높낮이만 다름
 func _update_tool_sound(delta: float) -> void:
 	var tool := current_tool()
+	if _vibrating:
+		_tool_anim += delta * GameState.scrape_anim_rate()
 	_scrape_sfx_t -= delta
 	# 원본은 누르고 있는 동안 매 프레임 진동음을 켜므로, 수동일 때는 아예 소리를 꺼 둠 (짧게 새는 소리 방지)
 	# 진동음도 단조롭지 않게: 0.15~0.4초마다 높낮이(±5%)와 크기(±2dB)를 무작위로 바꾸고 부드럽게 따라감
@@ -921,7 +924,7 @@ func _update_tool_sound(delta: float) -> void:
 			_manual_t = 0.0
 			before_ph = 1.0
 		if pressing:
-			_manual_t += delta
+			_manual_t += delta * GameState.scrape_anim_rate()
 		var stroke_start := pressing and (_manual_phase() < before_ph)
 		_was_pressing = pressing
 		if stroke_start:
@@ -1054,22 +1057,22 @@ func _draw_scaler() -> void:
 		"sonic":
 			# 공기로 돌아가는 링: 끝이 느리게 타원을 그림 (눈에 보이는 웅웅 떨림)
 			if _vibrating:
-				var e := Vector2(cos(_anim * 30.0) * 1.8, sin(_anim * 30.0) * 1.0)
+				var e := Vector2(cos(_tool_anim * 30.0) * 1.8, sin(_tool_anim * 30.0) * 1.0)
 				pos += e.rotated(SCALER_ANGLE)
-				rot = 0.025 * sin(_anim * 30.0)
+				rot = 0.025 * sin(_tool_anim * 30.0)
 		"ultrasonic":
 			# 전기 진동: 앞뒤 직선으로 아주 빠르게 + 치석을 칠 때마다 손잡이 쪽으로 툭 튕겼다 돌아옴
 			if _vibrating:
-				pos += axis * ((0.8 if int(_anim * 90.0) % 2 == 0 else -0.8) + _kick * 2.5)
+				pos += axis * ((0.8 if int(_tool_anim * 90.0) % 2 == 0 else -0.8) + _kick * 2.5)
 		"fossil":
 			# 착암기: 앞뒤로 쿵쿵 (손잡이 쪽으로 튀었다 찍음)
 			if _vibrating:
-				pos += axis * (absf(sin(_anim * 45.0)) * 2.5 + _kick * 2.0)
+				pos += axis * (absf(sin(_tool_anim * 45.0)) * 2.5 + _kick * 2.0)
 		"laser":
 			# 레이저는 치석에 대지 않음: 커서보다 손잡이 쪽으로 떨어져 있고, 쏠 때 살짝 반동
 			pos += axis * LASER_GAP
 			if _vibrating:
-				pos += axis * (0.6 + 0.6 * sin(_anim * 50.0))
+				pos += axis * (0.6 + 0.6 * sin(_tool_anim * 50.0))
 	if tool == "laser" and _vibrating:
 		_draw_laser_beam(pos, _tip)
 	for pf in _puffs:

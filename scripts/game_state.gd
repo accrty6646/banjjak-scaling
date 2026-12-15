@@ -136,6 +136,12 @@ func scrape_mult() -> float:
 			* pow(float(balance.get("tool_speed", 1.5)), level("tool"))
 
 
+## 긁는 동작(손동작, 떨림)의 빠르기: 긁는 속도 레벨 0 에서 0.6배, 30 레벨에서 2.5배까지 점점 빨라짐
+func scrape_anim_rate() -> float:
+	var lv := mini(level("scaler"), 30)
+	return 0.6 * pow(2.5 / 0.6, lv / 30.0)
+
+
 ## 긁는 힘: 치석 단단함과 비교해 얼마나 잘 깎이는지 정함 (기본 + 레벨 × 0.25 + 도구 단계 × 2.5)
 func power() -> float:
 	return float(balance.get("base_power", 1.0)) + level("power") * float(get_upgrade("power").get("effect", 0.25)) \

@@ -145,6 +145,13 @@ func _run() -> void:
 	main.cheat._next_tier()
 	_check(gs.next_unlock().animals == ["dino"] and gs.max_stage() == 5, "next unlock dino")
 	_check(g.mouth_for("sabertooth") == "wolf" and g.sprite_for("mammoth") == "panda" and g.sprite_for("wolf") == "wolf", "fallback art")
+	var keep_lv: int = gs.level("scaler")
+	gs.levels["scaler"] = 0
+	var r0: float = gs.scrape_anim_rate()
+	gs.levels["scaler"] = 30
+	var r30: float = gs.scrape_anim_rate()
+	gs.levels["scaler"] = keep_lv
+	_check(absf(r0 - 0.6) < 0.01 and absf(r30 - 2.5) < 0.01, "scrape anim rate %.2f %.2f" % [r0, r30])
 	gs.tartar_run = 0.0
 	main.cheat._pick_species("panda")
 	_check(g.species == "panda" and g._level["teeth"] == 9, "panda patient")
