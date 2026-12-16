@@ -20,7 +20,15 @@ def maxed(i):
     return 'max_level' in U[i] and lv[i] >= U[i]['max_level']
 TPL = b['tool_power_levels']
 tool = lambda: max(i for i, n in enumerate(TPL) if lv['power'] >= n)
-mult = lambda: b['base_scrape_mult'] * (1 + U['scaler']['effect']) ** lv['scaler']
+mult = lambda: b['base_scrape_mult'] * (1 + U['power'].get('speed', 0.1)) ** lv['power']   # 스케일러 강화 하나가 힘과 속도를 같이
+LB = b.get('lightning', {})
+def bolt_work():
+    # 번개: 1초에 rate 번, 하나가 스케일러 sec 초어치를 반지름 br 안에, 연쇄만큼 여러 곳. 치석에 닿아 있는 시간 절반으로 셈
+    if lv.get('lightning', 0) <= 0: return 0.0
+    rate = LB['base_rate'] + LB['rate_step'] * (lv['lightning'] - 1)
+    sec = LB['dmg_sec'] * (1 + lv['bolt_power'] * U['bolt_power']['effect'])
+    br = LB['radius'] + lv['bolt_power'] * 0.3
+    return rate * sec * min(2.0, (br / 6.0) ** 2) * (1 + lv['bolt_chain']) * 0.5
 power = lambda: b['base_power'] + lv['power'] * U['power']['effect'] + tool() * b['tool_power']
 radius = lambda: b['base_radius'] + lv['range'] * U['range']['effect'] + tool() * b['tool_radius']
 area = lambda: min(2.0, (radius() / 6.0) ** 2)
@@ -35,7 +43,14 @@ maxst = lambda: max([s['id'] for s in ST.values() if s['tier'] <= tier()] + [1])
 animals = lambda: [a for a in AN.values() if a['tier'] <= tier()]
 pmult = lambda a, st: ST[st]['reward'] * a['reward'] * HS[lv['hospital']]['mult']
 def stage():
-    m = maxst(); return m if m <= 1 or random.random() < 0.6 else random.randint(1, m - 1)
+    # 열린 단계는 같은 비율, 중증 환자 의뢰 레벨마다 가장 높은 단계 +6%
+    m = maxst(); top = min(0.9, 1.0 / m + lv['referral'] * U['referral']['effect'])
+    return m if m <= 1 or random.random() < top else random.randint(1, m - 1)
+def gem_bonus():
+    # 보석 치석: 한 면에 확률 c 로 약 7칸(한 면 약 150칸 중)이 ×g 코인
+    if lv['gem'] <= 0: return 1.0
+    c = min(0.92, 0.2 + (lv['gem'] - 1) * U['gem']['effect']); g = 6 + (lv['gem'] - 1) * 1
+    return 1 + c * 7 / 150 * (g - 1)
 events = []; seen = set()
 def ev(s):
     if s not in seen: seen.add(s); events.append((round(t / 60, 1), day, s))
@@ -53,10 +68,10 @@ while t < 60 * LIMIT:
     while dt < L:
         a = random.choice(animals()); st = stage()
         work = 2 * a['teeth'] * ST[st]['work'] * a['work']
-        rate = (P * mult() + helper()) * eff(st) * area()
+        rate = ((P * mult() + helper()) * area() + bolt_work() * mult()) * eff(st)
         T = work / rate + a['teeth'] * 2 * TRAVEL / math.sqrt(area()) + delay
         frac = min(1, (L - dt) / T)
-        earned += (work * b['coin_per_work'] * frac + (a['teeth'] * 2 * b['tooth_bonus'] + b['patient_bonus']) * (1 if frac >= 1 else frac * 0.3)) * pmult(a, st) * (1 + lv['insurance'] * 0.05 * (frac >= 1))
+        earned += (work * b['coin_per_work'] * frac + (a['teeth'] * 2 * b['tooth_bonus'] + b['patient_bonus']) * (1 if frac >= 1 else frac * 0.3)) * pmult(a, st) * gem_bonus() * (1 + lv['insurance'] * 0.05 * (frac >= 1))
         dt += T
         tartar += work * frac
     for i in range(lv['unit']):

@@ -205,6 +205,8 @@ func _generate_tartar(s: int, rng: RandomNumberGenerator) -> void:
 
 
 func _scrape_radius(tip: Dictionary) -> float:
+	if _bolt_radius > 0.0:
+		return _bolt_radius
 	return GameState.helper_radius() if _helper_scraping else GameState.scrape_radius()
 
 
@@ -335,9 +337,10 @@ func _random_animal() -> String:
 
 
 ## 열린 가장 높은 치석이 60%, 나머지는 아래 단계에서 고르게
+## 열린 치석 단계는 모두 같은 비율로 나옴. 중증 환자 의뢰 업그레이드가 가장 높은 단계 확률을 올림 (GameState.top_stage_chance)
 func _random_stage() -> int:
 	var top := GameState.max_stage()
-	if top <= 1 or randf() < 0.6:
+	if top <= 1 or randf() < GameState.top_stage_chance():
 		return top
 	return randi_range(1, top - 1)
 
@@ -360,6 +363,7 @@ func _setup_round() -> void:
 
 	_tooth_limit = INF                     # 이빨 손상 없음
 	_margin_limit = INF                    # 치은 경계 염증 없음
+	_place_gems()
 
 
 # --- 감점 없음 ----------------------------------------------------------------
@@ -379,6 +383,9 @@ func _mistake(_penalty: int) -> void:
 # --- 코인 ---------------------------------------------------------------------
 
 func _scrape(lp: Vector2, delta: float) -> void:
+	if _bolt_radius > 0.0:
+		_scrape_bolt(lp, delta)
+		return
 	# 수동: 당기는 동안(박자의 앞 70%)에만 깎임 → 손동작, 소리, 깎이는 순간이 맞음. 총 속도는 같게 1/0.7 배
 	if current_tool() == "manual" and not _helper_scraping and _vibrating:
 		if _manual_phase() >= 0.7:
@@ -390,6 +397,7 @@ func _scrape(lp: Vector2, delta: float) -> void:
 	super._scrape(lp, delta * spd * eff)
 	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)), _screen(lp, _side))
 	note_tartar(_removed_work - before)
+	_check_gems()
 
 
 ## 캔 치석 양을 더하고, 해금 단계가 오르면 알림
@@ -754,6 +762,7 @@ func _draw_game() -> void:
 	super._draw_game()
 	if _mw == 0:
 		return
+	_draw_gems()
 	# 위쪽 바 왼쪽 제목 자리를 "N일차 진료 · 환자 이름" 으로
 	# 맨 왼쪽 칸(17x17)은 설정 버튼 자리 (clinic.gd GearButton), 제목은 그 오른쪽
 	var title_rect := Rect2(BAR_POS + Vector2(28, 5), Vector2(166, 17))
@@ -761,7 +770,7 @@ func _draw_game() -> void:
 	_text(BAR_POS + Vector2(31, 17), "%s · %s · %s" % [tr("HUD_TITLE") % GameState.day, SPECIES_NAMES.get(patient, ""),
 			GameState.stage_info(patient_stage).get("name", "")], 9, COL_TEXT, 160.0, HORIZONTAL_ALIGNMENT_CENTER)
 	if stage_penalty(patient_stage) < 1.0 and _running:
-		_text(Vector2(170, 76), "치석이 너무 단단해서 거의 안 깎여요 (긁는 힘 %s / 필요 %s)" % [_fmt1(GameState.power()), _fmt1(GameState.stage_hardness(patient_stage))],
+		_text(Vector2(170, 76), "치석이 너무 단단해서 거의 안 깎여요. 스케일러 강화 필요 (힘 %s / %s)" % [_fmt1(GameState.power()), _fmt1(GameState.stage_hardness(patient_stage))],
 				9, COL_YELLOW, 300.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -819,6 +828,24 @@ func _draw_hud() -> void:
 	if _coin_fx.any(func(c): return c.state == "drop"):
 		_canvas.draw_arc(get_viewport().get_mouse_position(), GameState.pickup_radius(), 0, TAU, 24, Color(COL_YELLOW, 0.25), 1.0)
 	_draw_banner()
+	_draw_last_seconds()
+
+
+## 하루 진료 5초 남았을 때부터 화면 가운데에 남은 초를 크고 반투명하게 (초가 바뀔 때마다 살짝 커졌다 작아짐)
+const LAST_SECONDS := 5.0
+func _draw_last_seconds() -> void:
+	if not _running or _counting > 0.0 or _time_left <= 0.0 or _time_left > LAST_SECONDS:
+		return
+	var n := int(ceil(_time_left))
+	var frac: float = float(_time_left) - floor(float(_time_left))            # 1 → 0 으로 줄어듦 (막 바뀐 순간 1)
+	var pop := 1.0 + 0.25 * pow(maxf(0.0, frac - 0.75) / 0.25, 2.0)
+	var size := int(round(96.0 * pop))
+	var col := Color(1.0, 0.45, 0.4, 0.55) if n <= 3 else Color(1, 1, 1, 0.5)
+	var font := ThemeDB.fallback_font
+	var w := font.get_string_size(str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, size)
+	var pos := Vector2(320.0 - w.x / 2.0, 180.0 + size * 0.35)
+	_canvas.draw_string_outline(font, pos, str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, size, 8, Color(COL_NAVY, col.a * 0.6))
+	_canvas.draw_string(font, pos, str(n), HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 
 ## 해금 알림 띠 (화면 위쪽 가운데, 3.5초)
@@ -1037,8 +1064,12 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 		pf.pos += Vector2(randf_range(-6, 6), -14.0) * delta
 	_puffs = _puffs.filter(func(pf): return float(pf.age) < 0.5)
 	_update_bots(delta, tool == "nanobot" and _vibrating and _running)
+	for bt in _bolts:
+		bt.age += delta
+	_bolts = _bolts.filter(func(bt): return float(bt.age) < BOLT_LIFE)
 	if not _vibrating or not _running:
 		return
+	_update_lightning(delta)
 	var axis := Vector2.RIGHT.rotated(SCALER_ANGLE)
 	# 긁는 속도가 눈에 보이게: 타격·부스러기 간격을 speed_fx 만큼 줄이고, 치석에 닿아 있으면 하얀 속도 불꽃이 튐
 	var fx := GameState.speed_fx()
@@ -1076,6 +1107,159 @@ func _update_tool_fx(delta: float, tool: String) -> void:
 				Sfx.play("hit_laser_%d" % randi_range(1, 3), -10.0 + randf_range(-1.5, 0.5))
 				_add_fx("sparkle", 5, _tip, 0.2, 0.5)
 				_hit_t = 0.12 / fx
+
+
+## --- 보석 치석: 환자마다 정해진 확률로 치석 한 덩어리가 반짝이는 보석 치석이 됨. 그 칸을 깨면 코인 여러 배 ---
+const COL_GEM := Color("7ff6ff")
+var _gems := [{}, {}]                  # 면마다 {칸: 보너스 코인}
+var _gem_flash := 0.0
+
+
+func _place_gems() -> void:
+	_gems = [{}, {}]
+	var chance := GameState.gem_chance()
+	if chance <= 0.0:
+		return
+	var mult := GameState.gem_mult() * float(GameState.balance.get("coin_per_work", 2.0))
+	for s in 2:
+		if randf() >= chance or _cells[s].is_empty():
+			continue
+		var keys: Array = _cells[s].keys()
+		var center: Vector2i = keys[randi() % keys.size()]
+		for c in keys:
+			if Vector2(c - center).length() <= 1.6:       # 가운데 칸과 바로 둘레 (보통 5~9칸)
+				var data: Array = _cells[s][c]
+				_gems[s][c] = float(data[5]) * mult
+
+
+## 보석 칸이 다 깨졌으면 보너스 코인 (팝업 + 반짝임 + 소리)
+func _check_gems() -> void:
+	var g: Dictionary = _gems[_side]
+	if g.is_empty():
+		return
+	var cells: Dictionary = _cells[_side]
+	var gained := 0.0
+	var at := Vector2.ZERO
+	for c in g.keys():
+		if not cells.has(c):
+			gained += float(g[c])
+			at = _screen(Vector2(c * CELL) + Vector2(1.5, 1.5), _side)
+			g.erase(c)
+	if gained <= 0.0:
+		return
+	_add_coins(gained, at)
+	_add_fx("sparkle", 5, at, 0.35, 1.2)
+	_popup(at + Vector2(0, -10), "", "보석!", COL_GEM)
+	Sfx.play("hit_laser_%d" % randi_range(1, 3), -6.0)
+	_gem_flash = 1.0
+
+
+func _draw_gems() -> void:
+	var g: Dictionary = _gems[_side]
+	if g.is_empty():
+		return
+	var sum := Vector2.ZERO
+	for c in g:
+		var p := _screen(Vector2(c * CELL) + Vector2(1.5, 1.5), _side)
+		sum += p
+		_canvas.draw_rect(Rect2(p - Vector2(2, 2), Vector2(4, 4)), Color(COL_GEM, 0.85))
+	# 덩어리 가운데: 반짝이는 보석 (마름모 + 빛 + 가끔 십자 반짝)
+	var ctr := (sum / g.size()).round()
+	var tw := 0.5 + 0.5 * sin(_anim * 5.0)
+	_canvas.draw_circle(ctr, 7.0 + 2.0 * tw, Color(COL_GEM, 0.18 + 0.12 * tw))
+	var dia := PackedVector2Array([ctr + Vector2(0, -5), ctr + Vector2(4, 0), ctr + Vector2(0, 5), ctr + Vector2(-4, 0)])
+	_canvas.draw_colored_polygon(dia, COL_GEM)
+	_canvas.draw_polyline(dia + PackedVector2Array([dia[0]]), Color(1, 1, 1, 0.9), 1.0)
+	if tw > 0.8:
+		var r := 4.0 + 6.0 * (tw - 0.8) / 0.2
+		_canvas.draw_line(ctr + Vector2(-r, -6), ctr + Vector2(r, -6), Color(1, 1, 1, 0.8))
+		_canvas.draw_line(ctr + Vector2(0, -6 - r), ctr + Vector2(0, -6 + r), Color(1, 1, 1, 0.8))
+
+
+## --- 번개 스케일러: 치석을 긁는 동안 가끔 번개가 팁에서 근처 치석으로 튀어 깸. 연쇄 번개면 거기서 또 튐 ---
+const BOLT_LIFE := 0.26
+const COL_BOLT := Color("fff27a")
+var _bolts: Array = []                 # {pts: PackedVector2Array, age}
+var _bolt_t := 0.0
+var _bolt_radius := -1.0               # 번개가 깨는 중일 때만 0보다 큼 (_scrape_radius 가 이 값을 씀)
+
+
+func _update_lightning(delta: float) -> void:
+	var rate := GameState.bolt_rate()
+	if rate <= 0.0 or not _on_tartar:
+		return
+	_bolt_t -= delta
+	if _bolt_t > 0.0:
+		return
+	_bolt_t = randf_range(0.5, 1.5) / rate          # 일정하지 않게 '가끔' 튐
+	fire_bolt()
+
+
+## 번개 하나: 팁에서 가까운 치석으로, 연쇄 레벨만큼 다음 치석으로 이어서 튐
+func fire_bolt() -> int:
+	var from := _tip
+	var hits := 0
+	var jump := float(GameState.balance.get("lightning", {}).get("jump", 40.0))
+	for n in 1 + GameState.bolt_chain():
+		var to := _bolt_target(from, jump)
+		if to.x < 0.0:
+			break
+		_bolts.append({"pts": _bolt_path(from, to), "age": 0.0})
+		_bolt_radius = GameState.bolt_radius()
+		_scrape(_local(to), GameState.bolt_seconds())
+		_bolt_radius = -1.0
+		_add_fx("sparkle", 5, to, 0.25, 0.8)
+		for i in 2:
+			_spawn_bit(to, randi_range(0, 2))
+		hits += 1
+		from = to
+	if hits > 0:
+		Sfx.play("zap_%d" % randi_range(1, 3), -8.0 + randf_range(-1.5, 0.5))
+	return hits
+
+
+## 지금 면에서 from 근처(jump 안)의 치석 칸 하나를 무작위로 (너무 가까운 곳은 피함). 없으면 (-1, -1)
+func _bolt_target(from: Vector2, jump: float) -> Vector2:
+	var cells: Dictionary = _cells[_side]
+	var near: Array = []
+	for c in cells:
+		var sp := _screen(Vector2(c * CELL) + Vector2(1.5, 1.5), _side)
+		var d := sp.distance_to(from)
+		if d > 6.0 and d < jump:
+			near.append(sp)
+	if near.is_empty():
+		return Vector2(-1, -1)
+	return near[randi() % near.size()]
+
+
+## 지그재그 번개 모양: 두 점 사이를 6~8 마디로 나누고 옆으로 흔듦
+func _bolt_path(a: Vector2, b: Vector2) -> PackedVector2Array:
+	var pts := PackedVector2Array([a])
+	var n := randi_range(6, 8)
+	var side := (b - a).orthogonal().normalized()
+	for i in range(1, n):
+		pts.append(a.lerp(b, float(i) / n) + side * randf_range(-4.0, 4.0))
+	pts.append(b)
+	return pts
+
+
+## 번개가 깨는 치석도 코인과 기록은 평소처럼 (원장님 속도·힘 그대로)
+func _scrape_bolt(lp: Vector2, sec: float) -> void:
+	var before := _removed_work
+	super._scrape(lp, sec * GameState.scrape_mult() * stage_penalty(patient_stage))
+	_add_coins((_removed_work - before) * float(GameState.balance.get("coin_per_work", 2.0)), _screen(lp, _side))
+	note_tartar(_removed_work - before)
+	_check_gems()
+
+
+func _draw_bolts() -> void:
+	for bt in _bolts:
+		var a := 1.0 - float(bt.age) / BOLT_LIFE
+		var pts: PackedVector2Array = bt.pts
+		_canvas.draw_polyline(pts, Color(COL_BOLT, 0.35 * a), 6.0)       # 바깥 빛
+		_canvas.draw_polyline(pts, Color(COL_BOLT, a), 3.0)
+		_canvas.draw_polyline(pts, Color(1, 1, 1, a), 1.0)               # 가운데 흰 줄
+		_canvas.draw_circle(pts[pts.size() - 1], 3.0 + 2.0 * a, Color(COL_BOLT, 0.5 * a))
 
 
 ## 긁는 속도 레벨 표시: 치석에 닿아 있는 동안 팁에서 짧은 하얀·노란 불꽃이 튐. 레벨이 오를수록 많고 멀리 (0레벨은 없음)
@@ -1301,6 +1485,8 @@ func _draw_scaler() -> void:
 		_canvas.draw_set_transform(Vector2.ZERO)
 	if not _bots.is_empty():
 		_draw_bots()
+	if not _bolts.is_empty():
+		_draw_bolts()
 	if _vibrating and (tool == "sonic" or tool == "ultrasonic"):
 		_blit("spray_%d" % (1 + int(_anim * 12.0) % 4), _tip + fwd * 8.0, Vector2(0.7, 0.7), Color(1, 1, 1, 0.7), fwd.angle() + PI)
 

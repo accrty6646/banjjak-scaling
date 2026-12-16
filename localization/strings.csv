@@ -11,8 +11,6 @@ SETTLE_WALLET,보유 코인: %s,Coins: %s
 SETTLE_NEXT,다음 날 진료 시작,Start next day
 HINT_SCRUB,마우스 왼쪽 버튼을 누른 채 움직여 치석을 문질러요,Hold the left mouse button and move to scrub off tartar
 HINT_FLIP,Q 또는 오른쪽 클릭: 반대쪽 면,Q or right click: other side
-UPG_SCALER,긁는 속도,Scraping speed
-UPG_SCALER_DESC,같은 시간에 깎는 양 ×1.15 (레벨마다 곱해짐),Tartar removed per second ×1.15 (stacks)
 UPG_TIP,꼼꼼한 마무리,Careful finish
 UPG_TIP_DESC,이빨 보너스 2배 확률 +2%,Double tooth bonus chance +2%
 UPG_TOOL,도구 교체,Upgrade tool
@@ -41,11 +39,11 @@ UPG_HOSPITAL,병원 확장,Expand clinic
 UPG_HOSPITAL_DESC,수입 배율 상승 · 유닛 자리 +1 · 다음: %s,Income up · +1 unit slot · Next: %s
 UPG_UNIT,치과 유닛 추가,Add dental unit
 UPG_UNIT_DESC,옆 유닛 의자 +1 (보건사 2명 더 둘 자리),+1 extra unit (room for 2 more vet techs)
-UPG_POWER,긁는 힘,Scraping power
-UPG_POWER_DESC,더 단단한 치석을 깎을 수 있게 됨 (힘 +0.25),Lets you scrape harder tartar (+0.25)
+UPG_POWER,스케일러 강화,Scaler upgrade
+UPG_POWER_DESC,힘 +0.25 (더 단단한 치석) · 속도 ×1.1,Power +0.25 (harder tartar) · speed ×1.1
 UPG_POWER_NEXT,%s · Lv.%d에 새 도구: %s,%s · New tool at Lv.%d: %s
 UPG_RANGE,긁는 범위,Scraping range
-UPG_RANGE_DESC,한 번에 긁는 넓이 증가,Wider scraping area
+UPG_RANGE_DESC,한 번에 긁는 반지름 +0.3,Scraping radius +0.3
 UPG_FOCUS,보건사 꼼꼼함,Vet tech focus
 UPG_FOCUS_DESC,헤매지 않고 치석을 바로 찾아감,Finds tartar without wandering
 UPG_HELPER_POWER,보건사 긁는 힘,Vet tech power
@@ -54,8 +52,6 @@ UPG_HELPER_RANGE,보건사 긁는 범위,Vet tech range
 UPG_HELPER_RANGE_DESC,보건사 스케일러 범위 넓어짐,Wider vet tech scraping
 UPG_HELPER_TOOL,보건사 도구 교체,Vet tech tools
 UPG_HELPER_TOOL_DESC,보건사 도구 힘·범위·속도 크게 상승 · 다음: %s,Big boost for vet tech tools · Next: %s
-UPG_SOFTENER,치석 연화제,Tartar softener
-UPG_SOFTENER_DESC,모든 치석 단단함 -6%,All tartar hardness -6%
 UPG_THIN,얇은 치석,Thinner tartar
 UPG_THIN_DESC,치석 양 -5% (더 빨리 끝남),Tartar amount -5%
 UPG_RESEARCH,다음 치석 연구,Tartar research
@@ -72,3 +68,13 @@ UPG_MAGNET,코인 자석,Coin magnet
 UPG_MAGNET_DESC,코인을 줍는 범위 넓어짐,Wider coin pickup
 UPG_AUTO_COLLECT,자동 수집,Auto collect
 UPG_AUTO_COLLECT_DESC,떨어진 코인이 저절로 지갑으로 (레벨마다 빨라짐),Dropped coins fly to wallet by themselves
+UPG_LIGHTNING,번개 스케일러,Lightning scaler
+UPG_LIGHTNING_DESC,긁는 동안 가끔 번개가 튀어 근처 치석을 깸 (레벨마다 더 자주),Sparks of lightning jump to nearby tartar while scraping
+UPG_BOLT_POWER,번개 위력,Bolt power
+UPG_BOLT_POWER_DESC,번개 하나가 깨는 양 +50% · 범위 조금 넓어짐,Each bolt breaks 50% more tartar
+UPG_BOLT_CHAIN,연쇄 번개,Chain lightning
+UPG_BOLT_CHAIN_DESC,번개가 다른 치석으로 한 번 더 튐,Bolts jump to one more tartar spot
+UPG_GEM,보석 치석,Gem tartar
+UPG_GEM_DESC,가끔 반짝이는 보석 치석이 섞여 나옴. 깨면 코인 여러 배,Shiny gem tartar sometimes appears and pays many times more
+UPG_REFERRAL,중증 환자 의뢰,Severe case referrals
+UPG_REFERRAL_DESC,가장 높은 단계 치석 환자가 더 자주 옴 (+6%),Highest-stage tartar patients come more often (+6%)

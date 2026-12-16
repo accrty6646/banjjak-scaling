@@ -312,7 +312,7 @@ func _check_tool_unlock() -> void:
 	var t := GameState.tool_tier()
 	if t > _last_tool:
 		var id := String(ClinicScaling.TOOLS[t])
-		show_unlock("새 도구!", [{"tex": game.tool_texture(id), "name": tr("TOOL_%d" % t), "sub": "긁는 힘 Lv.%d 달성 · 힘, 범위 크게 상승" % GameState.level("power"), "scale": 2.0}])
+		show_unlock("새 도구!", [{"tex": game.tool_texture(id), "name": tr("TOOL_%d" % t), "sub": "스케일러 강화 Lv.%d 달성 · 힘, 범위 크게 상승" % GameState.level("power"), "scale": 2.0}])
 	var h := GameState.helper_tool_tier()
 	if h > _last_helper_tool:
 		var hid := String(ClinicScaling.TOOLS[h])
@@ -727,7 +727,7 @@ func _show_intro() -> void:
 	_card_box.add_child(stats)
 	var nxt_tool := GameState.next_tool_level(GameState.level("power"))
 	if nxt_tool > 0:
-		_card_box.add_child(_label("긁는 힘 Lv.%d → Lv.%d에 새 도구: %s" % [GameState.level("power"), nxt_tool,
+		_card_box.add_child(_label("스케일러 강화 Lv.%d → Lv.%d에 새 도구: %s" % [GameState.level("power"), nxt_tool,
 				tr("TOOL_%d" % GameState.tool_tier_at(nxt_tool))], 9, COL_SUB))
 	_card_box.add_child(_goal_bar())
 	var lt := _label(lease_text(), 10, COL_YELLOW if GameState.lease_days_left() <= 2 else COL_TEXT)

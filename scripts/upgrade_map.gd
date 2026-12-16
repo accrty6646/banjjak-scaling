@@ -361,15 +361,25 @@ func _refresh_detail() -> void:
 static func desc_text(id: String) -> String:
 	var u := GameState.get_upgrade(id)
 	var text := TranslationServer.translate(u.desc_key)
-	if id == "scaler":
-		# 지금 배율과 다음 레벨 배율을 숫자로 보여 줌
+	if id == "power":
+		# 스케일러 강화: 속도는 지금 배율 → 다음 배율
 		var lv := GameState.level(id)
-		text += "\n지금 ×%s → 다음 ×%s" % [_mult_str(GameState.scrape_speed_at(lv)), _mult_str(GameState.scrape_speed_at(lv + 1))]
+		text += "\n속도 ×%s → ×%s" % [_mult_str(GameState.scrape_speed_at(lv)), _mult_str(GameState.scrape_speed_at(lv + 1))]
+	elif id == "lightning":
+		text += "\n1초에 번개 %s번 → %s번" % [_num1(GameState.bolt_rate()), _num1(_next_bolt_rate())]
+	elif id == "bolt_power":
+		text += "\n번개 하나 = 스케일러 %s초어치 · 반지름 %s" % [_num1(GameState.bolt_seconds()), _num1(GameState.bolt_radius())]
+	elif id == "gem":
+		text += "\n한 면에 보석이 생길 확률 %d%% · 보석 칸 = 치석 값 ×%d" % [int(round(GameState.gem_chance() * 100.0)), int(GameState.gem_mult())]
+	elif id == "referral":
+		text += "\n가장 높은 단계 치석이 나올 확률 %d%%" % int(round(GameState.top_stage_chance() * 100.0))
+	elif id == "bolt_chain":
+		text += "\n지금 번개 하나가 치석 %d곳을 침" % (1 + GameState.bolt_chain())
 	if id == "power" or id == "helper_power":
 		# 긁는 힘 = 깎을 수 있는 치석 단계 조건. 지금 어디까지 깎이는지, 다음 단계엔 얼마가 필요한지
 		var pw := GameState.power() if id == "power" else GameState.helper_power()
 		var ok := GameState.max_clean_stage(pw)
-		var line := "\n지금 힘 %s" % _num1(pw)
+		var line := "\n힘 %s" % _num1(pw)
 		if ok > 0:
 			line += " · %d단계 %s까지 깎임" % [ok, String(GameState.stage_info(ok).get("name", ""))]
 		var stages: Array = GameState.balance.get("tartar_stages", [])
@@ -391,6 +401,11 @@ static func desc_text(id: String) -> String:
 	elif id == "unit" and GameState.is_maxed(id) and GameState.level("unit") < 3:
 		text = "병원을 확장하면 자리가 생겨요"
 	return text
+
+
+static func _next_bolt_rate() -> float:
+	var L: Dictionary = GameState.balance.get("lightning", {})
+	return float(L.get("base_rate", 0.5)) + float(L.get("rate_step", 0.25)) * GameState.level("lightning")
 
 
 static func _mult_str(v: float) -> String:

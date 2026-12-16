@@ -142,29 +142,74 @@ func buy(id: String) -> bool:
 	return true
 
 
-## 긁는 속도 배율: 기본 × (1 + 속도 레벨 × 0.15) × 도구 단계마다 ×1.5
-## 긁는 속도 배율: 기본 × (1 + 효과)^레벨. 같은 시간에 깎이는 치석 양만 정함 (긁는 힘과 겹치지 않음)
+## 스케일러 강화(id "power") 하나가 힘과 속도를 같이 올림.
+## 깎는 속도 배율: 기본 × (1 + speed)^레벨. 같은 시간에 깎이는 치석 양
 func scrape_mult() -> float:
-	return float(balance.get("base_scrape_mult", 1.0)) * scrape_speed_at(level("scaler"))
+	return float(balance.get("base_scrape_mult", 1.0)) * scrape_speed_at(level("power"))
 
 
-## 긁는 속도 레벨 lv 일 때 기본 대비 배율 (업그레이드 창 "×1.52 → ×1.75" 표시용)
+## 스케일러 강화 레벨 lv 일 때 기본 대비 속도 배율 (업그레이드 창 "×1.52 → ×1.67" 표시용)
 func scrape_speed_at(lv: int) -> float:
-	return pow(1.0 + upg_effect("scaler"), lv)
+	return pow(1.0 + float(get_upgrade("power").get("speed", 0.1)), lv)
 
 
-## 눈에 보이는 빠르기 (1 ~ 3): 부스러기·타격·소리 간격을 이만큼 빠르게. 레벨 0 은 1, 약 28 레벨에 3
+## 눈에 보이는 빠르기 (1 ~ 3): 부스러기·타격·소리 간격을 이만큼 빠르게. 레벨 0 은 1, 50 레벨에 3
 func speed_fx() -> float:
-	return minf(3.0, 1.0 + level("scaler") * 0.07)
+	return minf(3.0, 1.0 + level("power") * 0.04)
 
 
-## 긁는 동작(손동작, 떨림)의 빠르기: 긁는 속도 레벨 0 에서 0.6배, 30 레벨에서 2.5배까지 점점 빨라짐
+## 긁는 동작(손동작, 떨림)의 빠르기: 레벨 0 에서 0.6배, 50 레벨에서 2.5배까지 점점 빨라짐
 func scrape_anim_rate() -> float:
-	var lv := mini(level("scaler"), 30)
-	return 0.6 * pow(2.5 / 0.6, lv / 30.0)
+	var lv := mini(level("power"), 50)
+	return 0.6 * pow(2.5 / 0.6, lv / 50.0)
 
 
-## 긁는 힘: 치석 단단함과 비교해 얼마나 잘 깎이는지 정함 (기본 + 레벨 × 0.25 + 도구 단계 × 2.5)
+# --- 치석 갈래: 보석 치석, 중증 환자 의뢰 ---
+
+## 환자 한 면에 보석 치석 덩어리가 생길 확률 (레벨 0 이면 0, 1레벨 20%에서 레벨마다 +6%)
+func gem_chance() -> float:
+	var lv := level("gem")
+	return 0.0 if lv <= 0 else minf(0.92, 0.2 + (lv - 1) * upg_effect("gem"))
+
+
+## 보석 칸 하나가 주는 코인 = 그 칸 치석 값의 몇 배 (1레벨 6배에서 레벨마다 +1배)
+func gem_mult() -> float:
+	return 6.0 + maxi(0, level("gem") - 1) * 1.0
+
+
+## 가장 높은 치석 단계가 나올 확률: 기본은 열린 단계들이 같은 비율(1/단계 수), 중증 환자 의뢰 레벨마다 +6%
+func top_stage_chance() -> float:
+	var top := max_stage()
+	return minf(0.9, 1.0 / maxf(1.0, top) + level("referral") * upg_effect("referral"))
+
+
+# --- 번개 (스케일러 갈래): 긁는 동안 가끔 번개가 튀어 근처 치석을 깸 ---
+
+## 1초에 튀는 번개 수 (번개 스케일러 레벨 0 이면 0)
+func bolt_rate() -> float:
+	var lv := level("lightning")
+	if lv <= 0:
+		return 0.0
+	var L: Dictionary = balance.get("lightning", {})
+	return float(L.get("base_rate", 0.5)) + float(L.get("rate_step", 0.25)) * (lv - 1)
+
+
+## 번개 하나가 깨는 반지름(px): 번개 위력 레벨마다 +0.3
+func bolt_radius() -> float:
+	return float(balance.get("lightning", {}).get("radius", 4.0)) + level("bolt_power") * 0.3
+
+
+## 번개 하나가 깨는 양 = 스케일러로 몇 초 긁은 만큼인지 (번개 위력 레벨마다 +50%)
+func bolt_seconds() -> float:
+	return float(balance.get("lightning", {}).get("dmg_sec", 0.6)) * (1.0 + level("bolt_power") * upg_effect("bolt_power"))
+
+
+## 번개가 첫 치석에서 더 튀는 횟수 (연쇄 번개)
+func bolt_chain() -> int:
+	return level("bolt_chain")
+
+
+## 긁는 힘: 깎을 수 있는 치석 단계를 정함 (기본 + 스케일러 강화 레벨 × 0.25 + 도구 단계 × 2.5)
 func power() -> float:
 	return float(balance.get("base_power", 1.0)) + level("power") * float(get_upgrade("power").get("effect", 0.25)) \
 			+ tool_tier() * float(balance.get("tool_power", 2.5))
@@ -186,9 +231,9 @@ func hardness_eff(stage: int, pw := -1.0) -> float:
 	return float(balance.get("weak_eff", 0.3)) * pow(p / maxf(0.1, h), 2.0)
 
 
-## 치석 단계의 단단함 (단단함 낮추기 업그레이드 반영)
+## 치석 단계의 단단함
 func stage_hardness(stage: int) -> float:
-	return float(stage_info(stage).get("hardness", 1.0)) * maxf(0.2, 1.0 - level("softener") * upg_effect("softener"))
+	return float(stage_info(stage).get("hardness", 1.0))
 
 
 ## 지금 힘으로 제 속도로 깎을 수 있는 가장 높은 치석 단계 (없으면 0)

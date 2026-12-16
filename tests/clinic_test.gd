@@ -66,18 +66,20 @@ func _run() -> void:
 	await create_timer(3.0).timeout
 	_check(g._removed_work > work_before, "helper did not scrape")
 	gs.levels["focus"] = 0
-	# 스케일러 강화 배율
-	gs.levels["scaler"] = 4
-	_check(is_equal_approx(gs.scrape_mult(), 3.0 * pow(1.15, 4)), "scrape_mult=%f" % gs.scrape_mult())
-	_check(gs.speed_fx() > 1.2 and is_equal_approx(gs.scrape_speed_at(0), 1.0), "speed fx=%f" % gs.speed_fx())
+	# 스케일러 강화 하나가 힘(+0.25)과 속도(×1.1)를 같이 올림
+	gs.levels["power"] = 4
+	_check(is_equal_approx(gs.scrape_mult(), 4.0 * pow(1.1, 4)) and is_equal_approx(gs.power(), 2.0), "merged power=%f mult=%f" % [gs.power(), gs.scrape_mult()])
+	_check(gs.speed_fx() > 1.1 and is_equal_approx(gs.scrape_speed_at(0), 1.0), "speed fx=%f" % gs.speed_fx())
+	_check(not gs.get_upgrade("scaler").has("id") and not gs.get_upgrade("softener").has("id"), "scaler/softener removed")
+	gs.levels["power"] = 0
 	# 긁는 힘, 범위, 단단함
-	_check(is_equal_approx(gs.power(), 1.0) and is_equal_approx(gs.scrape_radius(), 3.0), "base power/radius")
+	_check(is_equal_approx(gs.power(), 1.0) and is_equal_approx(gs.scrape_radius(), 2.0), "base power/radius")
 	# 긁는 힘 = 조건: 단단함 이상이면 1, 모자라면 거의 안 깎임, 넘어도 보너스 없음
 	_check(is_equal_approx(gs.hardness_eff(1), 1.0) and gs.hardness_eff(2) < 0.1 and gs.max_clean_stage() == 1, "start eff1=%f eff2=%f" % [gs.hardness_eff(1), gs.hardness_eff(2)])
-	gs.levels["range"] = 5
-	_check(is_equal_approx(gs.scrape_radius(), 6.0), "range up")
+	gs.levels["range"] = 10
+	_check(is_equal_approx(gs.scrape_radius(), 5.0), "range up %f" % gs.scrape_radius())
 	gs.levels["power"] = 8
-	_check(is_equal_approx(gs.hardness_eff(2), 1.0) and is_equal_approx(gs.hardness_eff(1), 1.0) and gs.max_clean_stage() == 3, "power up eff2=%f max=%d" % [gs.hardness_eff(2), gs.max_clean_stage()])
+	_check(is_equal_approx(gs.hardness_eff(2), 1.0) and is_equal_approx(gs.hardness_eff(1), 1.0) and gs.max_clean_stage() == 2, "power up eff2=%f max=%d" % [gs.hardness_eff(2), gs.max_clean_stage()])
 	gs.levels["power"] = 0
 	gs.levels["range"] = 0
 	# 업그레이드 나무: 앞 단계가 있어야 열림
@@ -97,11 +99,10 @@ func _run() -> void:
 	_check(gs.is_maxed("hours") and not gs.can_buy("hours") and not gs.buy("hours"), "hours max not enforced")
 	gs.coins = 0
 	gs.levels["hours"] = 0
-	# 도구: 긁는 힘 레벨이 tool_power_levels 를 넘으면 저절로 바뀜 (힘 +2.5, 범위 +1.5씩. 속도는 그대로)
-	var m0: float = gs.scrape_mult()
-	gs.levels["power"] = 12
-	_check(gs.tool_tier() == 2 and is_equal_approx(gs.scrape_mult(), m0) and is_equal_approx(gs.power(), 9.0), "tool mult=%f power=%f" % [gs.scrape_mult(), gs.power()])
-	_check(gs.next_tool_level(12) == 22 and gs.next_tool_level(40) == -1 and gs.tool_tier_at(39) == 4, "next tool level")
+	# 도구: 스케일러 강화 10레벨마다 저절로 바뀜 (힘 +2.5, 범위 +1.5씩)
+	gs.levels["power"] = 20
+	_check(gs.tool_tier() == 2 and is_equal_approx(gs.power(), 11.0), "tool tier=%d power=%f" % [gs.tool_tier(), gs.power()])
+	_check(gs.next_tool_level(12) == 20 and gs.next_tool_level(50) == -1 and gs.tool_tier_at(49) == 4, "next tool level")
 	_check(not gs.get_upgrade("tool").has("id") and not gs.get_upgrade("helper_tool").has("id"), "tool upgrades removed")
 	gs.levels["power"] = 0
 	gs.levels["helper"] = 2
@@ -138,7 +139,7 @@ func _run() -> void:
 	_check(gs.coins == 1000, "cheat coins")
 	gs.coins = 0
 	main.cheat._set_level("range", 99)
-	_check(gs.level("range") == 10, "cheat level clamp")
+	_check(gs.level("range") == 25, "cheat level clamp")
 	main.cheat._set_level("range", 0)
 	# 동물/치석 고르기
 	main.cheat._pick_species("husky")
@@ -157,12 +158,12 @@ func _run() -> void:
 	main.cheat._next_tier()
 	_check(gs.next_unlock().animals == ["dino"] and gs.max_stage() == 5, "next unlock dino")
 	_check(g.mouth_for("sabertooth") == "sabertooth" and g.mouth_for("mammoth") == "mammoth" and g.sprite_for("mammoth") == "mammoth" and g.sprite_for("wolf") == "wolf", "fallback art")
-	var keep_lv: int = gs.level("scaler")
-	gs.levels["scaler"] = 0
+	var keep_lv: int = gs.level("power")
+	gs.levels["power"] = 0
 	var r0: float = gs.scrape_anim_rate()
-	gs.levels["scaler"] = 30
+	gs.levels["power"] = 50
 	var r30: float = gs.scrape_anim_rate()
-	gs.levels["scaler"] = keep_lv
+	gs.levels["power"] = keep_lv
 	_check(absf(r0 - 0.6) < 0.01 and absf(r30 - 2.5) < 0.01, "scrape anim rate %.2f %.2f" % [r0, r30])
 	gs.tartar_run = 0.0
 	main.cheat._pick_species("panda")
@@ -207,7 +208,7 @@ func _run() -> void:
 	var c0: int = gs.cost("power")
 	_check(gs.buy("power"), "buy power")
 	_check(gs.cost("power") > c0, "cost did not grow")
-	_check(gs.buy("scaler"), "buy scaler after power")
+	_check(gs.buy("range"), "buy range after power")
 	# 다음 날
 	main._on_next_day()
 	await process_frame
@@ -223,7 +224,7 @@ func _run() -> void:
 	_check(gs.max_stage() == 3 and gs.unlocked_animals().has("senior") and not gs.unlocked_animals().has("wolf"), "unlocks at 7000")
 	gs.levels["power"] = 0
 	_check(g.stage_penalty(3) < g.stage_penalty(2), "harder stage slower")
-	gs.levels["power"] = 6
+	gs.levels["power"] = 10
 	_check(g.stage_penalty(3) > 0.4, "sonic power helps stage 3")
 	gs.levels["power"] = 0
 	_check(g.patient_mult("cat", 3) > g.patient_mult("puppy", 1), "patient mult")
@@ -258,14 +259,44 @@ func _run() -> void:
 	await process_frame
 	_check(g._running and not main.settling and gs.day == 1, "new clinic day 1")
 	# 새 갈래: 치석, 돈, 보건사 장비, 코인 줍기, 화석 발굴기
-	gs.levels["softener"] = 5
 	gs.levels["power"] = 0
-	var e_soft: float = gs.hardness_eff(2)
-	gs.levels["softener"] = 0
-	_check(e_soft > gs.hardness_eff(2) * 1.5, "softener eff=%f" % e_soft)
-	gs.levels["softener"] = 5
-	gs.levels["softener"] = 0
-	gs.levels["helper_power"] = 6
+	# 번개: 레벨 0 이면 안 튐, 올리면 1초에 0.5번부터. 위력·연쇄
+	_check(gs.bolt_rate() == 0.0, "no bolt at 0")
+	gs.levels["lightning"] = 3
+	gs.levels["bolt_power"] = 2
+	gs.levels["bolt_chain"] = 1
+	_check(is_equal_approx(gs.bolt_rate(), 1.0) and is_equal_approx(gs.bolt_seconds(), 0.6 * 2.0) and gs.bolt_chain() == 1, "bolt stats %f %f" % [gs.bolt_rate(), gs.bolt_seconds()])
+	var wb: float = g._removed_work
+	if not g._cells[g._side].is_empty():
+		var bk: Vector2i = g._cells[g._side].keys()[0]
+		g._tip = g._screen(Vector2(bk * 3) + Vector2(1.5, 1.5), g._side) + Vector2(10, 0)
+	var hits: int = g.fire_bolt()
+	_check(hits >= 1 and g._removed_work > wb and g._bolts.size() >= 1, "bolt fired hits=%d" % hits)
+	gs.levels["lightning"] = 0
+	gs.levels["bolt_power"] = 0
+	gs.levels["bolt_chain"] = 0
+	# 보석 치석: 생기면 그 칸을 다 깼을 때 코인 보너스
+	gs.levels["gem"] = 10
+	var tries := 0
+	while g._gems[g._side].is_empty() and tries < 40:
+		g._place_gems()
+		tries += 1
+	_check(not g._gems[g._side].is_empty(), "gem placed")
+	var gc: Vector2i = g._gems[g._side].keys()[0]
+	var pc0: float = g._patient_coins
+	var guard := 0
+	while not g._gems[g._side].is_empty() and guard < 200:
+		var k: Vector2i = g._gems[g._side].keys()[0]
+		g._scrape(Vector2(k * 3) + Vector2(1.5, 1.5), 50.0)
+		guard += 1
+	_check(g._gems[g._side].is_empty() and g._patient_coins > pc0, "gem paid")
+	gs.levels["gem"] = 0
+	# 치석 단계: 같은 비율, 중증 환자 의뢰로 가장 높은 단계 확률 올라감
+	var top_c: float = gs.top_stage_chance()
+	gs.levels["referral"] = 5
+	_check(is_equal_approx(gs.top_stage_chance(), minf(0.9, 1.0 / maxf(1.0, gs.max_stage()) + 0.3)) and gs.top_stage_chance() >= top_c, "referral %f" % gs.top_stage_chance())
+	gs.levels["referral"] = 0
+	gs.levels["helper_power"] = 10
 	_check(gs.helper_tool_tier() == 1 and gs.helper_power() > gs.power() and gs.helper_radius() > gs.scrape_radius(), "helper tool %f %f %f %f" % [gs.helper_power(), gs.power(), gs.helper_radius(), gs.scrape_radius()])
 	gs.levels["helper_power"] = 0
 	_check(gs.get_upgrade("insurance").group == "money", "insurance in money")
@@ -278,11 +309,11 @@ func _run() -> void:
 	gs.levels["auto_collect"] = 8
 	_check(gs.auto_collect_delay() >= 0.0, "auto collect")
 	gs.levels["auto_collect"] = 0
-	gs.levels["power"] = 22
+	gs.levels["power"] = 30
 	_check(g.current_tool() == "fossil", "tier 3 = fossil drill")
-	gs.levels["power"] = 32
-	_check(g.current_tool() == "laser", "tier 4 = laser")
 	gs.levels["power"] = 40
+	_check(g.current_tool() == "laser", "tier 4 = laser")
+	gs.levels["power"] = 50
 	_check(g.current_tool() == "nanobot", "tier 5 = nanobot")
 	gs.levels["power"] = 0
 	# 해금 창: 캔 치석이 목표를 넘으면 게임이 멈추고 창이 뜸, 확인하면 다시 진행
@@ -297,7 +328,7 @@ func _run() -> void:
 	_check(not main._unlock_layer.visible and not paused, "unlock popup closes q=%d pause=%s cheat=%s" % [main._unlock_queue.size(), main._pause.visible, main.cheat.visible])
 	gs.levels["power"] = 5
 	main._last_tool = 0
-	gs.levels["power"] = 6
+	gs.levels["power"] = 10
 	main._on_purchased("power")
 	await process_frame
 	await process_frame

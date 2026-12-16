@@ -12,18 +12,20 @@
       "id": "power",
       "name_key": "UPG_POWER",
       "desc_key": "UPG_POWER_DESC",
-      "base_cost": 8,
-      "growth": 1.45,
+      "base_cost": 10,
+      "growth": 1.4,
       "effect": 0.25,
-      "group": "tool"
+      "group": "tool",
+      "speed": 0.1
     },
     {
-      "id": "scaler",
-      "name_key": "UPG_SCALER",
-      "desc_key": "UPG_SCALER_DESC",
-      "base_cost": 40,
-      "growth": 1.5,
-      "effect": 0.15,
+      "id": "range",
+      "name_key": "UPG_RANGE",
+      "desc_key": "UPG_RANGE_DESC",
+      "base_cost": 30,
+      "growth": 1.35,
+      "effect": 0.3,
+      "max_level": 25,
       "group": "tool",
       "requires": {
         "id": "power",
@@ -31,16 +33,44 @@
       }
     },
     {
-      "id": "range",
-      "name_key": "UPG_RANGE",
-      "desc_key": "UPG_RANGE_DESC",
-      "base_cost": 30,
-      "growth": 1.6,
-      "effect": 0.6,
+      "id": "lightning",
+      "name_key": "UPG_LIGHTNING",
+      "desc_key": "UPG_LIGHTNING_DESC",
+      "base_cost": 1500,
+      "growth": 1.9,
+      "effect": 0.25,
       "max_level": 10,
       "group": "tool",
       "requires": {
-        "id": "scaler",
+        "id": "power",
+        "level": 10
+      }
+    },
+    {
+      "id": "bolt_power",
+      "name_key": "UPG_BOLT_POWER",
+      "desc_key": "UPG_BOLT_POWER_DESC",
+      "base_cost": 2500,
+      "growth": 1.8,
+      "effect": 0.5,
+      "max_level": 10,
+      "group": "tool",
+      "requires": {
+        "id": "lightning",
+        "level": 1
+      }
+    },
+    {
+      "id": "bolt_chain",
+      "name_key": "UPG_BOLT_CHAIN",
+      "desc_key": "UPG_BOLT_CHAIN_DESC",
+      "base_cost": 20000,
+      "growth": 5.0,
+      "effect": 1,
+      "max_level": 4,
+      "group": "tool",
+      "requires": {
+        "id": "bolt_power",
         "level": 1
       }
     },
@@ -109,16 +139,6 @@
       "max_level": 10
     },
     {
-      "id": "softener",
-      "name_key": "UPG_SOFTENER",
-      "desc_key": "UPG_SOFTENER_DESC",
-      "base_cost": 50,
-      "growth": 1.6,
-      "effect": 0.06,
-      "group": "tartar",
-      "max_level": 10
-    },
-    {
       "id": "thin",
       "name_key": "UPG_THIN",
       "desc_key": "UPG_THIN_DESC",
@@ -126,10 +146,6 @@
       "growth": 1.7,
       "effect": 0.05,
       "group": "tartar",
-      "requires": {
-        "id": "softener",
-        "level": 1
-      },
       "max_level": 10
     },
     {
@@ -145,6 +161,34 @@
         "level": 1
       },
       "max_level": 6
+    },
+    {
+      "id": "gem",
+      "name_key": "UPG_GEM",
+      "desc_key": "UPG_GEM_DESC",
+      "base_cost": 150,
+      "growth": 1.9,
+      "effect": 0.06,
+      "max_level": 10,
+      "group": "tartar",
+      "requires": {
+        "id": "thin",
+        "level": 1
+      }
+    },
+    {
+      "id": "referral",
+      "name_key": "UPG_REFERRAL",
+      "desc_key": "UPG_REFERRAL_DESC",
+      "base_cost": 400,
+      "growth": 1.8,
+      "effect": 0.06,
+      "max_level": 10,
+      "group": "tartar",
+      "requires": {
+        "id": "thin",
+        "level": 1
+      }
     },
     {
       "id": "coin_value",
@@ -291,7 +335,7 @@
       }
     }
   ],
-  "base_scrape_mult": 3.0,
+  "base_scrape_mult": 4.0,
   "weak_eff": 0.3,
   "min_patient_delay_sec": 0.2,
   "tartar_stages": [
@@ -533,7 +577,18 @@
       "mult": 3.0
     }
   ],
-  "lease": {"days": 7, "rates": [0, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0]},
+  "lease": {
+    "days": 7,
+    "rates": [
+      0,
+      1.5,
+      1.6,
+      1.7,
+      1.8,
+      1.9,
+      2.0
+    ]
+  },
   "prestige": {
     "divisor": 8000000,
     "islands": [
@@ -610,7 +665,7 @@
     }
   ],
   "base_power": 1.0,
-  "base_radius": 3.0,
+  "base_radius": 2.0,
   "tool_power": 2.5,
   "tool_radius": 1.5,
   "helper_move": 40,
@@ -627,10 +682,17 @@
   "tartar_unit": 10,
   "tool_power_levels": [
     0,
-    6,
-    12,
-    22,
-    32,
-    40
-  ]
+    10,
+    20,
+    30,
+    40,
+    50
+  ],
+  "lightning": {
+    "base_rate": 0.5,
+    "rate_step": 0.25,
+    "radius": 4.0,
+    "dmg_sec": 0.6,
+    "jump": 40.0
+  }
 }

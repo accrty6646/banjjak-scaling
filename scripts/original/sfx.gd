@@ -26,6 +26,9 @@ const SOUNDS := {
 	"hit_nano_1": "res://assets/audio/hit_nano_1.wav",      # 나노봇 '사각사각' (tools/make_nanobot_sounds.py)
 	"hit_nano_2": "res://assets/audio/hit_nano_2.wav",
 	"hit_nano_3": "res://assets/audio/hit_nano_3.wav",
+	"zap_1": "res://assets/audio/zap_1.wav",              # 번개 스케일러 '지직' (tools/make_zap_sounds.py)
+	"zap_2": "res://assets/audio/zap_2.wav",
+	"zap_3": "res://assets/audio/zap_3.wav",
 	"cpr_hit": "res://assets/audio/sfx_cpr_hit.wav",
 	"cpr_miss": "res://assets/audio/sfx_cpr_miss.wav",
 	"cpr_fail": "res://assets/audio/sfx_cpr_fail.wav",
