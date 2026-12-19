@@ -492,7 +492,7 @@
     {
       "id": 7,
       "name": "용암 흑요석 치석",
-      "work": 4000.0,
+      "work": 5800.0,
       "reward": 300,
       "colors": [
         [
@@ -731,7 +731,7 @@
     "animal": "boss",
     "stage": 7,
     "tartar_goal": 3000000,
-    "time_sec": 75,
+    "time_sec": 240,
     "golden_bonus": 30
   }
 }

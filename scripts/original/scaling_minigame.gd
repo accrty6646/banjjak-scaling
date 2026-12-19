@@ -164,6 +164,7 @@ var _result := ""
 var _bonus := 0
 
 # 스케일러
+var bot_tip := Vector2(-1, -1)                    # 자동 시험용: 0 이상이면 마우스 대신 씀
 var _tip := Vector2.ZERO                         # 화면 좌표
 var _vibrating := false
 var _on_tartar := false
@@ -581,6 +582,8 @@ func _update_game(delta: float) -> void:
 	# 이동: 마우스 위치를 따라감 (게임 중에는 마우스 커서 숨김)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	var mouse := _canvas.get_local_mouse_position()
+	if bot_tip.x >= 0.0:
+		mouse = bot_tip                            # 자동 시험용 (tests/_boss_bot.gd): 마우스 대신 이 자리
 	_tip = mouse                                   # 마우스 위치 그대로 (늦게 따라오지 않게)
 	# 범위는 왼쪽 면 기준이라 오른쪽 면(좌우 반전)에서는 x 를 뒤집어서 적용
 	var bx0 := _bounds.position.x if _side == 0 else _mw - 1 - _bounds.end.x

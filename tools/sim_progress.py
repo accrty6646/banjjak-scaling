@@ -100,6 +100,7 @@ while t < 60 * LIMIT:
         A = AN[BOSS['animal']]; S = ST[BOSS['stage']]
         bw = 2 * A['teeth'] * S['work'] * A['work'] * max(0.3, 1 - lv['thin'] * U['thin']['effect'])
         br = ((P * mult() + helper()) * area() + bolt_work() * mult()) * eff(BOSS['stage'])
+        if os.environ.get('BOSS_LV') and 'BOSSLV' not in seen: seen.add('BOSSLV'); print('BOSSLV', {k: v for k, v in lv.items() if v})
         ev('BOSS ready: clear %.0fs (limit %ds) power %d rate %.0f travel %.0f' % (bw / br, BOSS['time_sec'], power(), br, A['teeth'] * 2 * TRAVEL / math.sqrt(area())))
     ev('tier%d' % tier()); ev('T%d pw%d' % (tier(), lv['power'])); ev('run %d @%.0f' % (run, t/60)) if day % 2 == 0 else None
     if run >= 7e8: ev('PRESTIGE ready (golden %d)' % int(math.sqrt(run / b['prestige']['divisor'])))

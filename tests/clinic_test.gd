@@ -384,7 +384,7 @@ func _run() -> void:
 	main._show_intro()
 	main._begin_boss()
 	await process_frame
-	_check(g.patient == "boss" and g.patient_stage == 7 and is_equal_approx(g.day_length, 75.0), "boss day %s %d" % [g.patient, g.patient_stage])
+	_check(g.patient == "boss" and g.patient_stage == 7 and is_equal_approx(g.day_length, 240.0), "boss day %s %d" % [g.patient, g.patient_stage])
 	g._counting = 0.0
 	var bc0: int = gs.boss_cleared
 	var gold0: int = gs.golden
