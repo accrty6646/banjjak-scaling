@@ -33,6 +33,8 @@ func _ready() -> void:
 	add_child(game)
 	game.day_finished.connect(_on_day_finished)
 	game.tier_unlocked.connect(_on_tier_unlocked)
+	game.boss_unlocked.connect(_on_boss_unlocked)
+	game.boss_finished.connect(_on_boss_finished)
 	_build_settlement()
 	_build_pause()
 	_build_settings_button()
@@ -307,6 +309,15 @@ func _on_tier_unlocked(t: int) -> void:
 	show_unlock("해금!", items)
 
 
+## 엔딩 보스 출현 알림 (해금 창과 같은 모양)
+func _on_boss_unlocked() -> void:
+	var t := int(GameState.boss_info().get("time_sec", 75))
+	show_unlock("엔딩 보스 출현!", [{"tex": game.sit_texture("boss"), "name": ClinicScaling.SPECIES_NAMES.get("boss", "보스"),
+			"sub": "진료 준비 화면에서 도전 · %d초 안에 못 깨면 다시 개원" % t, "scale": 2.0},
+			{"tex": ClinicScaling.tartar_swatch(int(GameState.boss_info().get("stage", 7))), "name": "보스 치석",
+			"sub": String(GameState.stage_info(int(GameState.boss_info().get("stage", 7))).get("name", "")), "scale": 3.0}])
+
+
 ## 긁는 힘을 올려 도구 단계가 바뀌었으면 새 도구 창
 func _check_tool_unlock() -> void:
 	var t := GameState.tool_tier()
@@ -508,21 +519,29 @@ func _refresh_header() -> void:
 
 # --- 새로 병원 열기 (환생): 이사 안내 → 원장실(영구 업그레이드) → 새 병원 1일차 ----------
 
-func open_new_clinic(evicted := false) -> void:
+## why: "" 스스로 이사, "evicted" 임대료를 못 냄, "boss_win" 보스를 이김(보너스), "boss_fail" 보스에게 짐
+func open_new_clinic(why: Variant = "") -> void:
+	if why is bool:
+		why = "evicted" if why else ""
 	if not settling:
 		# 치트로 진료 중에 부른 경우: 하루를 끝낸 것으로 하고 진행
 		settling = true
 		game.visible = false
+	game.visible = false
 	var old_name := GameState.island_name()
-	var got := GameState.do_prestige()
+	var got := GameState.do_boss_win() if why == "boss_win" else GameState.do_prestige()
 	_card.visible = false
 	_panel.visible = true
 	_map.visible = false
 	_footer.visible = false
 	Sfx.play("done")
 	_clear()
-	if evicted:
+	if why == "evicted":
 		_box.add_child(_label("%s 병원의 임대료를 낼 수 없어서 병원을 비워야 해요..." % old_name, 13, COL_YELLOW))
+	elif why == "boss_fail":
+		_box.add_child(_label("%s 병원은 문을 닫았어요. 새 마을에서 다시 개원해요." % old_name, 13, COL_YELLOW))
+	elif why == "boss_win":
+		_box.add_child(_label("엔딩을 봤어요! %s를 떠나 새 마을에서 다시 시작해요." % old_name, 13, COL_YELLOW))
 	else:
 		_box.add_child(_label("%s의 병원 임대 계약을 정리하고 새 마을로 떠나요!" % old_name, 13, COL_YELLOW))
 	_box.add_child(_label("원장님이 이삿짐 트럭에 짐을 싣고, 동물보건사들이 울면서 따라 탑니다... (임시 연출)", 10, COL_SUB))
@@ -735,9 +754,80 @@ func _show_intro() -> void:
 	if GameState.is_lease_end():
 		var need := GameState.rent_due - GameState.coins
 		_card_box.add_child(_label("오늘 진료가 끝나면 임대료를 내야 해요." + (" 앞으로 %s 코인을 더 벌어야 해요." % GameState.format_number(need) if need > 0 else " 지금 코인으로 낼 수 있어요."), 9, COL_YELLOW))
+	if GameState.boss_ready():
+		_card_box.add_child(_boss_box())
 	_card_box.add_child(HSeparator.new())
 	_card_box.add_child(_record_row(8))
 	_card_open("진료 시작  (Space)", _begin_day)
+
+
+## 진료 준비 카드의 보스 칸: 보스 그림 + 설명 + 빨간 "보스 도전" 버튼
+func _boss_box() -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("3a1a24")
+	sb.border_color = Color("ff6a4a")
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(3)
+	sb.set_content_margin_all(4)
+	p.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	p.add_child(row)
+	var ic := TextureRect.new()
+	ic.texture = game.sit_texture("boss")
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.custom_minimum_size = Vector2(34, 34)
+	row.add_child(ic)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(v)
+	var t := int(GameState.boss_info().get("time_sec", 75))
+	v.add_child(_label("엔딩 보스 %s가 찾아왔어요" % ClinicScaling.SPECIES_NAMES.get("boss", ""), 11, Color("ff9a7a")))
+	v.add_child(_label("%d초 안에 용암 흑요석 치석을 다 깨면 엔딩 (황금 이빨 +%d)" % [t, GameState.boss_win_reward()], 8, COL_TEXT))
+	v.add_child(_label("못 깨면 이 병원을 닫고 처음부터 다시 개원해야 해요", 8, COL_YELLOW))
+	var b := _button("보스 도전", 11)
+	var st := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate()
+	st.bg_color = Color("e0503c")
+	b.add_theme_stylebox_override("normal", st)
+	b.pressed.connect(_begin_boss)
+	row.add_child(b)
+	return p
+
+
+func _begin_boss() -> void:
+	if not card_visible():
+		return
+	Sfx.play("menu_select")
+	_card.visible = false
+	_layer.visible = false
+	game.start_boss_day()
+
+
+## 보스 진료 끝: 이기면 엔딩 카드, 지면 다시 개원 카드
+func _on_boss_finished(won: bool) -> void:
+	settling = true
+	_card_clear()
+	var name: String = ClinicScaling.SPECIES_NAMES.get("boss", "보스")
+	if won:
+		_card_box.add_child(_label("엔딩!  %s 치료 성공" % name, 16, COL_YELLOW))
+		_card_box.add_child(_label("%s의 작은 동물병원이 전설의 공룡왕까지 반짝반짝하게 만들었어요." % GameState.island_name(), 10, COL_TEXT))
+		_card_box.add_child(_label("소문을 들은 동물들이 다음 마을에서도 원장님을 기다리고 있어요. (임시 연출)", 9, COL_SUB))
+		var stats := HBoxContainer.new()
+		stats.add_theme_constant_override("separation", 4)
+		stats.add_child(_stat("이번 병원", "%d일" % GameState.day, COL_TEXT))
+		stats.add_child(_stat("치료한 환자(누적)", GameState.format_number(GameState.patients_total), COL_MINT))
+		stats.add_child(_stat("보스 승리", "%d번째" % (GameState.boss_cleared + 1), Color("ff9a7a")))
+		stats.add_child(_stat("황금 이빨", "+%d" % GameState.boss_win_reward(), COL_YELLOW, _gold_tex))
+		_card_box.add_child(stats)
+		_card_open("새 마을에서 다시 개원", func(): open_new_clinic("boss_win"))
+	else:
+		_card_box.add_child(_label("%s 치료 실패..." % name, 16, Color("ff7a6a")))
+		_card_box.add_child(_label("시간 안에 용암 흑요석 치석을 다 깨지 못했어요. 소문이 나서 이 병원은 문을 닫아야 해요.", 10, COL_TEXT))
+		_card_box.add_child(_label("황금 이빨 +%d을 들고 새 마을에서 다시 개원해요. 더 강해져서 다시 도전하세요!" % GameState.prestige_reward(), 9, COL_YELLOW))
+		_card_open("다시 개원", func(): open_new_clinic("boss_fail"))
 
 
 func _begin_day() -> void:

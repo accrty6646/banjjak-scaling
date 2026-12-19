@@ -100,6 +100,7 @@ func refresh() -> void:
 	_box.add_child(_row("캔 치석 %s (해금 %d단계)" % [GameState.format_number(GameState.tartar_run), GameState.tier()], [
 		["다음 단계까지", func(): _next_tier()],
 		["치석 0", func(): GameState.tartar_run = 0.0; _changed()],
+		["보스 출현", func(): _boss_now()],
 	]))
 	_box.add_child(_row("이번 병원 누적 %s · 황금 이빨 %d" % [GameState.format_number(GameState.run_total), GameState.golden], [
 		["누적 +1만", func(): _add_run(10000)],
@@ -177,6 +178,15 @@ func _next_tier() -> void:
 	var need := GameState.tier_need(GameState.tier() + 1)
 	if need != INF:
 		var unit := float(GameState.balance.get("tartar_unit", 10)) / maxf(0.01, GameState.tartar_work_mult())
+		clinic.game.note_tartar((need - GameState.tartar_run) / unit + 0.001)
+	_changed()
+
+
+## 엔딩 보스 시험: 6단계까지 열고 보스 목표만큼 치석을 캔 것으로 함 (다음 진료 준비 화면에 보스 도전 버튼)
+func _boss_now() -> void:
+	var unit := float(GameState.balance.get("tartar_unit", 10)) / maxf(0.01, GameState.tartar_work_mult())
+	var need := maxf(GameState.boss_need(), GameState.tier_need(GameState.balance.get("unlock_tiers", []).size()))
+	if need > GameState.tartar_run:
 		clinic.game.note_tartar((need - GameState.tartar_run) / unit + 0.001)
 	_changed()
 

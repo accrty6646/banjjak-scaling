@@ -30,7 +30,10 @@ var lease_no: int = 1
 var lease_day0: int = 1
 var term_earned: float = 0.0
 var rent_due: int = 0
-var last_day_earned: float = 0.0          # 어제(마지막 정산한 날) 번 코인: 계약할 때 임대료 기준
+var last_day_earned: float = 0.0
+## 엔딩 보스: 이번 병원에서 보스 출현 알림을 봤는지, 지금까지 보스를 이긴 횟수 (누적)
+var boss_announced := false
+var boss_cleared: int = 0          # 어제(마지막 정산한 날) 번 코인: 계약할 때 임대료 기준
 ## 설정 (user://settings.json, 저장과 따로)
 const SETTINGS_PATH := "user://settings.json"
 var settings := {"volume": 0.8, "fullscreen": false}
@@ -612,6 +615,35 @@ func island_name(n: int = -1) -> String:
 
 
 ## 새로 병원 열기: 코인, 업그레이드, 병원·치석 단계는 처음으로. 황금 이빨과 영구 업그레이드는 남음
+# --- 엔딩 보스: 6단계가 다 열린 뒤 치석을 더 캐면 나타남. 제한 시간 안에 다 깨면 엔딩, 못 깨면 다시 개원 ---
+
+func boss_info() -> Dictionary:
+	return balance.get("boss", {})
+
+
+## 보스가 나타나는 캔 치석 양 (다음 치석 연구로 줄어듦)
+func boss_need() -> float:
+	return float(boss_info().get("tartar_goal", 3000000)) * unlock_scale()
+
+
+func boss_ready() -> bool:
+	return not boss_info().is_empty() and tier() >= int(balance.get("unlock_tiers", []).size()) and tartar_run >= boss_need()
+
+
+## 보스를 이기면: 이사할 때 받는 황금 이빨 + 보스 보너스, 이긴 횟수 +1, 새 마을에서 다시 시작
+func boss_win_reward() -> int:
+	return prestige_reward() + int(boss_info().get("golden_bonus", 30))
+
+
+func do_boss_win() -> int:
+	var got := boss_win_reward()
+	golden += got
+	boss_cleared += 1
+	prestige_count += 1
+	reset_run()
+	return got
+
+
 func do_prestige() -> int:
 	var got := prestige_reward()
 	golden += got
@@ -631,6 +663,7 @@ func reset_run() -> void:
 	# 손에 익은 도구: 긁는 힘이 두 번째 도구 레벨에서 시작
 	levels["power"] = int(balance.get("tool_power_levels", [0, 0])[1]) * mini(perm_level("handy"), 1)
 	levels["helper"] = perm_level("loyal")
+	boss_announced = false
 	_reset_lease()
 	save_game()
 
@@ -653,7 +686,8 @@ func save_game() -> void:
 			"golden": golden, "perm_levels": perm_levels, "prestige_count": prestige_count,
 			"seen_animals": seen_animals, "seen_stages": seen_stages, "tartar_run": tartar_run,
 			"tartar_total": tartar_total, "patients_total": patients_total, "days_total": days_total,
-			"lease_no": lease_no, "lease_day0": lease_day0, "term_earned": term_earned, "rent_due": rent_due, "last_day_earned": last_day_earned}
+			"lease_no": lease_no, "lease_day0": lease_day0, "term_earned": term_earned, "rent_due": rent_due, "last_day_earned": last_day_earned,
+			"boss_announced": boss_announced, "boss_cleared": boss_cleared}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
 		f.store_string(JSON.stringify(data))
@@ -685,6 +719,8 @@ func load_game() -> void:
 	term_earned = float(parsed.get("term_earned", 0.0))
 	rent_due = int(parsed.get("rent_due", 0))
 	last_day_earned = float(parsed.get("last_day_earned", 0.0))
+	boss_announced = bool(parsed.get("boss_announced", false))
+	boss_cleared = int(parsed.get("boss_cleared", 0))
 	seen_stages = []
 	for st in parsed.get("seen_stages", []):
 		seen_stages.append(int(st))
@@ -705,6 +741,8 @@ func reset_save() -> void:
 	tartar_total = 0.0
 	patients_total = 0
 	days_total = 0
+	boss_cleared = 0
+	boss_announced = false
 	_reset_lease()
 	# 갤러리(만난 동물·치석)는 새 게임을 해도 남김
 	for id in levels:

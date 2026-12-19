@@ -488,6 +488,31 @@
       ],
       "hardness": 18,
       "tier": 6
+    },
+    {
+      "id": 7,
+      "name": "용암 흑요석 치석",
+      "work": 4000.0,
+      "reward": 300,
+      "colors": [
+        [
+          "3a2a3e",
+          "1e1424",
+          "ff7a2a"
+        ],
+        [
+          "2e2032",
+          "160e1a",
+          "ff9a3a"
+        ],
+        [
+          "241828",
+          "100a12",
+          "ffb84a"
+        ]
+      ],
+      "hardness": 20,
+      "tier": 99
     }
   ],
   "animals": [
@@ -552,6 +577,13 @@
       "tier": 6,
       "reward": 20.0,
       "work": 9.0,
+      "teeth": 12
+    },
+    {
+      "id": "boss",
+      "tier": 99,
+      "reward": 30.0,
+      "work": 10.0,
       "teeth": 12
     }
   ],
@@ -694,5 +726,12 @@
     "radius": 4.0,
     "dmg_sec": 0.6,
     "jump": 40.0
+  },
+  "boss": {
+    "animal": "boss",
+    "stage": 7,
+    "tartar_goal": 3000000,
+    "time_sec": 75,
+    "golden_bonus": 30
   }
 }

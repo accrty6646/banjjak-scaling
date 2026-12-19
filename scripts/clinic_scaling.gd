@@ -13,9 +13,11 @@ signal coins_earned(amount: int)
 signal patient_finished
 signal day_finished
 signal tier_unlocked(t: int)            # 캔 치석이 해금 목표를 넘음 (clinic.gd 가 해금 창을 띄움)
+signal boss_unlocked                    # 6단계가 다 열린 뒤 캔 치석이 보스 목표를 넘음
+signal boss_finished(won: bool)         # 보스 진료가 끝남: 다 깼으면 true, 시간이 다 되면 false
 
-const SPECIES := ["puppy", "cat", "husky", "senior", "wolf", "panda", "mammoth", "sabertooth", "dino"]
-const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키", "senior": "노령견", "wolf": "늑대", "panda": "판다", "mammoth": "매머드", "sabertooth": "검치호랑이", "dino": "공룡"}
+const SPECIES := ["puppy", "cat", "husky", "senior", "wolf", "panda", "mammoth", "sabertooth", "dino", "boss"]
+const SPECIES_NAMES := {"puppy": "강아지", "cat": "고양이", "husky": "허스키", "senior": "노령견", "wolf": "늑대", "panda": "판다", "mammoth": "매머드", "sabertooth": "검치호랑이", "dino": "공룡", "boss": "화산 공룡왕"}
 ## 아직 그림이 없는 동물은 비슷한 동물 그림을 임시로 씀
 const SPRITE_FALLBACK := {"mammoth": "panda", "sabertooth": "wolf"}
 const STRIP_Y := 346.0                 # 아래 대기실 바닥선
@@ -130,9 +132,18 @@ func _ready() -> void:
 			_buzz_streams[t] = wav
 
 
+## 엔딩 보스 진료: 보스 한 마리만, 제한 시간 = balance boss.time_sec
+var boss_mode := false
+
+
+func start_boss_day() -> void:
+	boss_mode = true
+	start_day()
+
+
 ## 하루 시작: 첫 환자는 3-2-1 카운트다운과 함께
 func start_day() -> void:
-	day_length = GameState.day_length()
+	day_length = float(GameState.boss_info().get("time_sec", 75)) if boss_mode else GameState.day_length()
 	level_id = String(GameState.balance.get("level", "easy"))
 	today_earned = 0
 	shown_today = 0
@@ -153,6 +164,9 @@ func start_day() -> void:
 	_prev_mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_time_left = day_length
 	_next_patient(true)
+	if boss_mode:
+		_queue.clear()                     # 보스 날은 대기실이 비어 있음
+		show_banner("엔딩 보스: %s!  %d초 안에 치석을 다 깨세요" % [SPECIES_NAMES.get(patient, ""), int(day_length)])
 
 
 ## 동물별 입 그림이 있으면 그걸 쓰고, 아직 없으면 개 입을 씀
@@ -176,6 +190,9 @@ func _next_patient(first := false) -> void:
 	_queue.append(_random_animal())
 	_entering = {}
 	patient_stage = cheat_tartar if cheat_tartar > 0 else _random_stage()
+	if boss_mode:
+		patient = String(GameState.boss_info().get("animal", "boss"))
+		patient_stage = int(GameState.boss_info().get("stage", 7))
 	GameState.mark_seen(patient, patient_stage)
 	_stage_colors = []
 	for shades in GameState.stage_info(patient_stage).get("colors", []):
@@ -316,6 +333,14 @@ static func tartar_pixel(stage: int, p: Vector2i, cols: Array) -> Color:
 				if dist <= 3.3:
 					return dark.darkened(0.3) if spiral == 0 else light
 			return dark if r < 0.2 else (light if r > 0.92 else base)
+		7:
+			# 용암 흑요석: 검보라 바탕에 주황 용암 금이 지그재그로 갈라짐
+			var crack := posmod(p.x + int(round(2.0 * sin(p.y * 0.7))) + int(_hash01(p.x / 5, p.y / 5) * 3.0), 7)
+			if crack == 0:
+				return light
+			if crack == 1 and r < 0.5:
+				return light.darkened(0.35)
+			return dark if r < 0.3 else base
 	return base
 
 
@@ -410,6 +435,10 @@ func note_tartar(work: float) -> void:
 		var line := tier_text(t)
 		unlocked_today.append(line)
 		tier_unlocked.emit(t)
+	if not GameState.boss_announced and GameState.boss_ready():
+		GameState.boss_announced = true
+		unlocked_today.append("엔딩 보스 %s 출현!" % SPECIES_NAMES.get("boss", ""))
+		boss_unlocked.emit()
 
 
 ## "새 손님 허스키 · 새 치석 2단계 (누런 치석)"
@@ -545,6 +574,18 @@ func _update_coins(delta: float) -> void:
 func _end_round() -> void:
 	_vibrating = false
 	_buzz.stop()
+	if boss_mode:
+		# 보스: 다 깼으면 승리, 시간이 다 되어 끝났으면 실패. 어느 쪽이든 오늘 진료는 여기서 끝
+		var won := _time_left > 0.0
+		if won:
+			_add_fx("sparkle", 5, Vector2(320, 170), 0.8, 3.0)
+			_record_patient(patient, patient_stage, _patient_coins)
+		_running = false
+		boss_mode = false
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Sfx.play("done")
+		boss_finished.emit(won)
+		return
 	if _time_left <= 0.0:
 		_running = false
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

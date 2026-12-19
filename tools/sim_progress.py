@@ -83,7 +83,7 @@ while t < 60 * LIMIT:
         earned += L * r / work * (work * b['coin_per_work'] + a['teeth'] * 4 + 5) * pmult(a, st)
         tartar += L * r
     if day == 1: ev('day1 earned %d' % earned)
-    if os.environ.get('LOG_DAYS'): print('D%d t=%.1f earned=%d run=%d tier=%d' % (day, (t + L + OVER) / 60, earned, run + int(earned), tier()))
+    if os.environ.get('LOG_DAYS'): print('D%d t=%.1f earned=%d run=%d tier=%d tartar=%d' % (day, (t + L + OVER) / 60, earned, run + int(earned), tier(), tartar * b['tartar_unit']))
     t += L + OVER
     coins += int(earned); run += int(earned)
     if LEASE:
@@ -95,6 +95,12 @@ while t < 60 * LIMIT:
             coins -= rent; lease_no += 1; lease_d0 = day + 1
             R = LEASE['rates']; rent = math.ceil(earned * R[min(lease_no - 1, len(R) - 1)]); term_earned = 0
             ev('lease %d rent %d' % (lease_no, rent))
+    BOSS = b.get('boss')
+    if BOSS and tier() >= 6 and tartar * b['tartar_unit'] >= BOSS['tartar_goal'] * (1 - lv['research'] * U['research']['effect']):
+        A = AN[BOSS['animal']]; S = ST[BOSS['stage']]
+        bw = 2 * A['teeth'] * S['work'] * A['work'] * max(0.3, 1 - lv['thin'] * U['thin']['effect'])
+        br = ((P * mult() + helper()) * area() + bolt_work() * mult()) * eff(BOSS['stage'])
+        ev('BOSS ready: clear %.0fs (limit %ds) power %d rate %.0f travel %.0f' % (bw / br, BOSS['time_sec'], power(), br, A['teeth'] * 2 * TRAVEL / math.sqrt(area())))
     ev('tier%d' % tier()); ev('T%d pw%d' % (tier(), lv['power'])); ev('run %d @%.0f' % (run, t/60)) if day % 2 == 0 else None
     if run >= 7e8: ev('PRESTIGE ready (golden %d)' % int(math.sqrt(run / b['prestige']['divisor'])))
     while True:

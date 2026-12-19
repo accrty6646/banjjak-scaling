@@ -373,6 +373,54 @@ func _run() -> void:
 	await process_frame
 	main.press_card()
 	await process_frame
+	# 엔딩 보스: 6단계 뒤 치석을 더 캐면 출현 → 진료 준비 카드에서 도전 → 다 깨면 엔딩, 시간이 다 되면 다시 개원
+	_check(not gs.boss_ready(), "no boss at start")
+	main.cheat._boss_now()
+	_check(gs.boss_ready() and gs.boss_announced and main._unlock_layer.visible, "boss announced")
+	while main._unlock_layer.visible:
+		main._close_unlock()
+	g._running = false
+	main.settling = false
+	main._show_intro()
+	main._begin_boss()
+	await process_frame
+	_check(g.patient == "boss" and g.patient_stage == 7 and is_equal_approx(g.day_length, 75.0), "boss day %s %d" % [g.patient, g.patient_stage])
+	g._counting = 0.0
+	var bc0: int = gs.boss_cleared
+	var gold0: int = gs.golden
+	var win_reward: int = gs.boss_win_reward()
+	_check(gs.stage_hardness(7) >= 20.0 and gs.stage_info(7).get("tier", 0) == 99, "boss tartar hard and never random")
+	gs.levels["power"] = 60                  # 보스 치석(단단함 20)을 깰 만큼 강화
+	_clear_patient(g)
+	for i in 5:
+		await process_frame
+	_check(main.card_visible() and main._card_button.text.contains("새 마을"), "boss win → ending card")
+	main.press_card()
+	_check(gs.boss_cleared == bc0 + 1 and gs.golden == gold0 + win_reward and gs.day == 1 and not gs.boss_announced, "boss win reward")
+	main._show_office()
+	main.restart_from_scratch()
+	await process_frame
+	main.cheat._boss_now()
+	while main._unlock_layer.visible:
+		main._close_unlock()
+	g._running = false
+	main.settling = false
+	main._show_intro()
+	main._begin_boss()
+	await process_frame
+	g._counting = 0.0
+	var pc2: int = gs.prestige_count
+	g._time_left = 0.05
+	for i in 8:
+		await process_frame
+	_check(main.card_visible() and main._card_button.text.contains("다시 개원"), "boss fail card")
+	main.press_card()
+	_check(gs.prestige_count == pc2 + 1 and gs.boss_cleared == bc0 + 1 and gs.day == 1, "boss fail → reopen")
+	main._show_office()
+	main.restart_from_scratch()
+	await process_frame
+	main.press_card()
+	await process_frame
 	# Esc 일시 정지
 	main.toggle_pause()
 	_check(paused and main._pause.visible, "pause open")
